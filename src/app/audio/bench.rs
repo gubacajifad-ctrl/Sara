@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 use windows_sys::Win32::{
-    Foundation::{HANDLE, WAIT_TIMEOUT},
+    Foundation::{FILETIME, HANDLE, WAIT_TIMEOUT},
     System::{ProcessStatus::*, Threading::*},
 };
 
@@ -17,6 +17,24 @@ pub(super) fn reference() -> bool {
     REFERENCE.load(Ordering::Relaxed)
 }
 static MEASURING: AtomicBool = AtomicBool::new(false);
+
+static CPU: Mutex<f64> = Mutex::new(0.);
+fn cpu(handle: HANDLE) -> f64 {
+    let mut times = [FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    }; 4];
+    // SAFETY: the process handle is valid until the observer exits.
+    unsafe {
+        let [a, b, k, u] = &mut times;
+        assert_ne!(GetProcessTimes(handle, a, b, k, u), 0);
+    }
+    times[2..]
+        .iter()
+        .map(|t| (u64::from(t.dwHighDateTime) << 32) + u64::from(t.dwLowDateTime))
+        .sum::<u64>() as f64
+        / 1e7
+}
 static PEAKS: Mutex<[usize; 4]> = Mutex::new([0; 4]);
 
 fn counters(handle: HANDLE) -> PROCESS_MEMORY_COUNTERS {
@@ -53,6 +71,7 @@ pub(super) fn observe(child: &Child) -> Option<thread::JoinHandle<()>> {
                 break;
             }
         }
+        *CPU.lock().unwrap() = cpu(handle.as_raw_handle());
         *PEAKS.lock().unwrap() = peaks;
     }))
 }
@@ -73,26 +92,31 @@ fn run() {
     let mut file = File::create(format!("target/voz-{i}.csv")).unwrap();
     writeln!(
         file,
-        "audio,versao,segundos,total_bytes,sara_bytes,whisper_bytes,commit_bytes,texto"
+        "audio,versao,segundos,total_bytes,sara_bytes,whisper_bytes,commit_bytes,cpu_s,ativa_bytes,texto"
     )
     .unwrap();
     thread::sleep(Duration::from_millis(1500));
+    let current = unsafe { GetCurrentProcess() };
+    let active = counters(current).WorkingSetSize;
     let mut wav = hound::WavReader::open(format!("benchmarks/{path}.wav")).unwrap();
     let rate = wav.spec().sample_rate;
     let data: Vec<_> = wav.samples::<i16>().map(Result::unwrap).collect();
     let mut previous = None;
-    for old in [i % 2 == 0, i % 2 != 0] {
+    let first_old = (i % 2 == 0) != std::env::args().any(|arg| arg == "--reverse");
+    for old in [first_old, !first_old] {
         REFERENCE.store(old, Ordering::Relaxed);
         let voice = Voice::default();
         let samples = (data.clone(), rate);
+        let initial = cpu(current);
         let start = Instant::now();
         let text = transcribe(samples, &voice).unwrap();
         let seconds = start.elapsed().as_secs_f64();
+        let consumed = *CPU.lock().unwrap() + cpu(current) - initial;
         let [total, ui, asr, commit] = *PEAKS.lock().unwrap();
         assert!(asr > 0);
         writeln!(
             file,
-            "{path},{},{seconds:.3},{total},{ui},{asr},{commit},\"{}\"",
+            "{path},{},{seconds:.3},{total},{ui},{asr},{commit},{consumed:.3},{active},\"{}\"",
             if old { "anterior" } else { "nova" },
             text.replace('"', "\"\"")
         )

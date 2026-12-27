@@ -1,6 +1,6 @@
 # Sara para Windows
 
-[**Baixar Sara-Setup.exe**](https://github.com/gubacajifad-ctrl/Sara/releases/latest/download/Sara-Setup.exe) · [Versões e SHA-256](https://github.com/gubacajifad-ctrl/Sara/releases) · [Sprites](assets/fox.png) · [Desempenho da voz](docs/voz.md)
+[**Baixar Sara-Setup.exe**](https://github.com/gubacajifad-ctrl/Sara/releases/latest/download/Sara-Setup.exe) · [Versões e SHA-256](https://github.com/gubacajifad-ctrl/Sara/releases) · [Sprites](assets/fox.png) · [Desempenho da voz](docs/voz-0.4.1.md)
 
 A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como uma raposa em pixel art. A transcrição de voz roda localmente pelo Whisper.
 
@@ -22,7 +22,7 @@ O desenho em pixel art está em [art/src/main.rs](art/src/main.rs). A [folha de 
 
 Para redesenhar a folha e a prévia animada depois de editar a arte, execute `cargo run --manifest-path art/Cargo.toml --target-dir target/art` na raiz e recompile o aplicativo. A [prévia](assets/sara.gif) encurta a espera antes do sono.
 
-O pacote é para Windows 10 ou 11 x64 com suporte a AVX2, FMA, F16C e BMI2. O instalador de 248 MB já inclui o Whisper e os três modelos. A instalação ocupa cerca de 280 MB, sem extrair outra cópia dos modelos no primeiro uso. O executável não tem assinatura digital. Confira o hash com `Get-FileHash .\Sara-Setup.exe` e compare com **Sara-Setup.sha256** na página da versão.
+O pacote é para Windows 10 ou 11 x64 com suporte a AVX2, FMA, F16C e BMI2. O instalador 0.4.1 ocupa 166 MB e inclui o Whisper. Ele prepara o modelo Equilibrada a partir do modelo Precisa durante a instalação e confere o SHA-256. Todos os três modos ficam disponíveis offline. Reserve cerca de 285 MB para a instalação, além do download e do espaço temporário. O executável não tem assinatura digital. Confira o hash com `Get-FileHash .\Sara-Setup.exe` e compare com **Sara-Setup.sha256** na página da versão.
 
 A Sara fica em `%LOCALAPPDATA%\Programs\Sara` por padrão. Use **Alterar** para escolher outra pasta. A instalação é só para sua conta e dispensa administrador. Depois, abra a Sara pelo menu Iniciar ou pelo atalho e, se quiser, apague o instalador. A desinstalação em **Configurações → Aplicativos** mantém o histórico e as preferências.
 

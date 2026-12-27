@@ -202,12 +202,13 @@ pub fn transcribe((data, rate): (Vec<i16>, u32), voice: &Voice) -> Result<String
     }
     #[cfg(feature = "bench-voice")]
     let reference = bench::reference();
-    #[cfg(not(feature = "bench-voice"))]
-    let reference = false;
+
+    let engine = dir.join("sara-voz.exe");
+    #[cfg(feature = "bench-voice")]
     let engine = if reference {
-        std::env::current_dir()?.join("target/old-engine/whisper-cli.exe")
+        dir.parent().unwrap().join("target/release040/sara-voz.exe")
     } else {
-        dir.join("sara-voz.exe")
+        engine
     };
     let mut command = Command::new(engine);
     // One transcription at a time. Restore the UI's original policy on all exits.
@@ -217,7 +218,7 @@ pub fn transcribe((data, rate): (Vec<i16>, u32), voice: &Voice) -> Result<String
     if voice.quality != Quality::Precise {
         // 50 encoder positions per second, with headroom around speech.
         let frames = bytes.len().div_ceil(640) + 160;
-        let context = if !reference && voice.quality == Quality::Balanced && frames <= 576 {
+        let context = if voice.quality == Quality::Balanced && frames <= 576 {
             // Keep at least 3.2 seconds of padding. A shorter window can drop words.
             576
         } else if frames <= 640 {

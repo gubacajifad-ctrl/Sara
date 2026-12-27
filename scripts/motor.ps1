@@ -15,7 +15,7 @@ try {
     if ($LASTEXITCODE) {throw 'Falha ao extrair o whisper.cpp'}
     git apply --directory=$native scripts/whisper.patch
     if ($LASTEXITCODE) {throw 'Falha ao aplicar o patch do motor'}
-    cmake -S $native -B target/asr -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DCMAKE_EXE_LINKER_FLAGS=-static '-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG' '-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG'
+    cmake -S $native -B target/asr -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_LLAMAFILE=ON -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DCMAKE_EXE_LINKER_FLAGS=-static '-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG' '-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG'
     if ($LASTEXITCODE) {throw 'Falha no CMake'}
     cmake --build target/asr --target whisper-cli quantize -j 4
     if ($LASTEXITCODE) {throw 'Falha ao compilar o motor'}

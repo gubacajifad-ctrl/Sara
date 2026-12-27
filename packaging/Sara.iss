@@ -1,6 +1,7 @@
-#ifndef Version
-#define Version "0.4.0"
+﻿#ifndef Version
+#define Version "0.4.1"
 #endif
+#define ModelHash GetSHA256OfFile(SourcePath + "\..\voz\modelos\base-q8.bin")
 [Setup]
 AppId={{B9D59A92-630C-47AD-804A-738182F209B5}
 AppName=Sara
@@ -31,7 +32,7 @@ SetupIconFile=Sara.ico
 UninstallDisplayIcon={app}\Sara.ico
 OutputDir=..\dist
 OutputBaseFilename=Sara-Setup
-Compression=zip/5
+Compression=lzma2/normal
 SolidCompression=no
 CloseApplications=yes
 RestartApplications=no
@@ -51,9 +52,11 @@ Source: "..\target\setup\Sara.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Sara.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\voz\sara-voz.exe"; DestDir: "{app}\voz"; Flags: ignoreversion
 Source: "..\docs\LICENCAS-VOZ.txt"; DestDir: "{app}\voz"; Flags: ignoreversion
-Source: "..\voz\modelos\base-q8.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion
+Source: "..\target\asr\bin\quantize.exe"; Flags: dontcopy
 Source: "..\voz\modelos\tiny-q5.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion
-Source: "..\voz\modelos\base.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion
+Source: "..\voz\modelos\base.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion; AfterInstall: PrepareModel
+[UninstallDelete]
+Type: files; Name: "{app}\voz\modelos\base-q8.bin"
 [Icons]
 Name: "{userprograms}\Sara"; Filename: "{app}\Sara.exe"; IconFilename: "{app}\Sara.ico"; WorkingDir: "{app}"
 Name: "{userdesktop}\Sara"; Filename: "{app}\Sara.exe"; IconFilename: "{app}\Sara.ico"; WorkingDir: "{app}"; Check: DesktopRequested
@@ -64,6 +67,29 @@ var
   DesktopChoice: TNewCheckBox;
   Location: TNewEdit;
   Choose: TNewButton;
+
+procedure PrepareModel;
+var
+  Dir, Model, Tmp: String;
+  Code: Integer;
+begin
+  Dir := ExpandConstant('{app}\voz\modelos');
+  Model := Dir + '\base-q8.bin';
+  if FileExists(Model) and (CompareText(GetSHA256OfFile(Model), '{#ModelHash}') = 0) then exit;
+  WizardForm.StatusLabel.Caption := 'Preparando o modelo de voz e verificando a integridade...';
+  ExtractTemporaryFile('quantize.exe');
+  Tmp := Dir + '\' + ExtractFileName(ExpandConstant('{tmp}')) + '-q8.tmp';
+  if FileExists(Tmp) then RaiseException('Arquivo temporário de voz já existe. Reinicie a instalação.');
+  try
+    if not Exec(ExpandConstant('{tmp}\quantize.exe'), 'base.bin "' + ExtractFileName(Tmp) + '" q8_0', Dir, SW_HIDE, ewWaitUntilTerminated, Code)
+       or (Code <> 0) or not FileExists(Tmp)
+       or (CompareText(GetSHA256OfFile(Tmp), '{#ModelHash}') <> 0)
+       or not FileCopy(Tmp, Model, False) then
+      RaiseException('Falha ao preparar o modelo de voz. Verifique o espaço livre e tente novamente.');
+  finally
+    DeleteFile(Tmp);
+  end;
+end;
 
 function DesktopRequested: Boolean;
 begin

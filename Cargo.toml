@@ -1,6 +1,6 @@
 [package]
 name = "sara"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 
 [features]
@@ -25,7 +25,3 @@ windows-sys={version="0.59",features=["Win32_Security_Cryptography","Win32_Graph
 debug=0
 [profile.release]
 opt-level=2
-
-
-
-

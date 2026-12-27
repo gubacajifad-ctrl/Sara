@@ -1,5 +1,5 @@
 use super::*;
-use agenda::{Task, now};
+use agenda::{Repeat, Task, now};
 use chrono::{Datelike, Months, NaiveDate, TimeDelta};
 const MONTHS: [&str; 12] = [
     "Janeiro",
@@ -21,6 +21,7 @@ pub(crate) struct Planner {
     filter: bool,
     dated: bool,
     reminder: bool,
+    repeat: Repeat,
     title: String,
     time: String,
     edit: Option<usize>,
@@ -33,6 +34,7 @@ impl Default for Planner {
             filter: false,
             dated: false,
             reminder: false,
+            repeat: Repeat::Once,
             title: String::new(),
             time: String::new(),
             edit: None,
@@ -127,7 +129,7 @@ impl Planner {
                 FontId::proportional(16.),
                 ink,
             );
-            if tasks.iter().any(|t| t.day == Some(day) && !t.done) {
+            if tasks.iter().any(|t| t.occurs(day) && !t.done) {
                 p.circle_filled(c + vec2(0., 11.), 2.3, if selected { BG } else { PEACH });
             }
         }
@@ -151,15 +153,31 @@ impl Planner {
         } else {
             Some(agenda::clock(self.time.trim()).ok_or("Use um horário de 00:00 a 23:59.")?)
         };
+        let repeat = if self.reminder {
+            self.repeat
+        } else {
+            Repeat::Once
+        };
         if self.reminder && time.is_none() {
             return Err("Informe o horário do lembrete.");
         }
-        if time.is_some_and(|t| self.day.and_time(t) <= now()) {
-            return Err("Escolha uma data e um horário futuros.");
+        let mut date = self.day;
+        if let Some(t) = time
+            && date.and_time(t) <= now()
+        {
+            if repeat != Repeat::Once {
+                date = repeat
+                    .after(date.and_time(t), now())
+                    .ok_or("Data inválida.")?
+                    .date()
+            } else {
+                return Err("Escolha uma data e um horário futuros.");
+            }
         }
         Ok(Task {
             title: title.to_owned(),
-            day: (self.dated || self.reminder || time.is_some()).then_some(self.day),
+            day: (self.dated || self.reminder || time.is_some()).then_some(date),
+            repeat,
             time,
             reminder: self.reminder,
             ..Default::default()
@@ -273,6 +291,7 @@ impl Pet {
                             } else {
                                 self.data.tasks.push(item)
                             }
+                            a.repeat = Repeat::Once;
                             a.title.clear();
                             a.time.clear();
                             a.error.clear();
@@ -282,6 +301,14 @@ impl Pet {
                     }
                 }
             });
+            if a.reminder {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(MUTED, "Repetir");
+                    for kind in [Repeat::Once, Repeat::Daily, Repeat::Weekly] {
+                        ui.selectable_value(&mut a.repeat, kind, kind.label());
+                    }
+                });
+            }
         });
         if save {
             self.save()
@@ -291,6 +318,12 @@ impl Pet {
         }
         if self.planner.edit.is_some() && ui.button("Cancelar edição").clicked() {
             self.planner = Default::default()
+        }
+        if self.alarm.failed {
+            ui.colored_label(
+                PEACH,
+                "Agendador do Windows indisponível. Deixe a Sara aberta para receber os avisos.",
+            );
         }
         if !self.planner.error.is_empty() {
             ui.colored_label(PEACH, &self.planner.error);
@@ -311,7 +344,7 @@ impl Pet {
             .tasks
             .iter()
             .enumerate()
-            .filter(|(_, t)| !a.filter || t.day == Some(a.day))
+            .filter(|(_, t)| !a.filter || t.occurs(a.day))
             .map(|(i, _)| i)
             .collect();
         ids.sort_by_key(|&i| {
@@ -361,6 +394,7 @@ impl Pet {
                                     .unwrap_or_default(),
                                 dated: t.day.is_some(),
                                 reminder: t.reminder,
+                                repeat: t.repeat,
                                 edit: Some(i),
                                 ..Default::default()
                             }
@@ -386,5 +420,12 @@ impl Pet {
             }
             self.save()
         }
+    }
+}
+#[cfg(test)]
+impl Planner {
+    pub(super) fn preview(&mut self) {
+        self.reminder = true;
+        self.repeat = Repeat::Daily;
     }
 }

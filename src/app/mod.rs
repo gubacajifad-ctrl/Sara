@@ -1,6 +1,7 @@
 mod actions;
 mod agenda;
 mod audio;
+pub(crate) mod wake;
 #[cfg(feature = "bench-voice")]
 pub(crate) use audio::bench::benchmark;
 pub(crate) mod data;
@@ -15,7 +16,7 @@ use std::{
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant},
 };
-pub(crate) const MINI: [f32; 2] = [454., 166.];
+pub(crate) const MINI: [f32; 2] = [414., 166.];
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Chat,
@@ -45,6 +46,8 @@ pub(crate) struct Pet {
     draft: String,
     planner: ui::planner::Planner,
     alert: Option<usize>,
+    alarm: wake::Alarm,
+    popup: Option<Instant>,
     attachment: Option<PathBuf>,
     section: usize,
     search: String,
@@ -58,6 +61,9 @@ impl Pet {
     pub(crate) fn new(ctx: &Context, data: Data) -> Self {
         ui::style(ctx);
         let (tx, rx) = mpsc::channel();
+        let popup = std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--alert"));
+        let mut alarm = wake::Alarm::new(popup);
+        alarm.sync(&data.tasks);
         Self {
             data,
             page: Page::Chat,
@@ -75,6 +81,8 @@ impl Pet {
             draft: String::new(),
             planner: Default::default(),
             alert: None,
+            alarm,
+            popup: popup.then(Instant::now),
             attachment: None,
             section: 0,
             search: String::new(),
@@ -84,6 +92,12 @@ impl Pet {
             position: None,
             scroll: false,
         }
+    }
+    pub(crate) fn finished(&self) -> bool {
+        self.popup.is_some_and(|since| {
+            since.elapsed() >= Duration::from_secs(90)
+                || agenda::next(&self.data.tasks).is_none_or(|(_, d)| d > agenda::now())
+        })
     }
     fn notify(&mut self, s: impl ToString) {
         self.notice = s.to_string();
@@ -103,10 +117,16 @@ impl Pet {
     fn save(&mut self) {
         if let Err(e) = self.data.save() {
             self.notify(format!("Erro ao salvar • {e}"))
+        } else {
+            self.alarm.sync(&self.data.tasks);
+            if self.alarm.failed {
+                self.notify("O Windows não agendou o aviso. Deixe a Sara aberta.")
+            }
         }
     }
     fn expand(&mut self, ctx: &Context, full: bool) {
         self.pending = None;
+        self.popup = None;
         self.full = full;
         self.fox.wake();
         if full {
@@ -136,6 +156,7 @@ impl Pet {
         });
     }
     fn record(&mut self, ctx: &Context) {
+        self.popup = None;
         if self.working.is_some() {
             return;
         }
@@ -325,21 +346,28 @@ impl Pet {
             return;
         }
         self.events(ctx);
-        self.alert = None;
-        if let Some((i, due)) = agenda::next(&self.data.tasks) {
+        let previous = self.alert.take();
+        if !self.data.tasks.is_empty() {
             let now = agenda::now();
-            if due <= now {
-                self.alert = Some(i);
-                if self.full {
-                    self.alert_panel(root, i)
-                }
-            } else {
+            if self.alarm.deadline().is_some_and(|d| d <= now) {
+                self.alarm.sync(&self.data.tasks);
+            }
+            if let Some(next) = self.alarm.deadline() {
                 ctx.request_repaint_after(
-                    (due - now)
+                    (next - now)
                         .to_std()
                         .unwrap_or_default()
                         .min(Duration::from_secs(30)),
                 );
+            }
+            if let Some(i) = agenda::latest(&self.data.tasks, now) {
+                self.alert = Some(i);
+                if self.popup.is_some() && previous != self.alert {
+                    self.popup = Some(Instant::now())
+                }
+                if self.full {
+                    self.alert_panel(root, i)
+                }
             }
         }
         if self.full && ctx.input(|i| i.key_pressed(Key::Escape)) {
@@ -369,4 +397,30 @@ impl Pet {
             ctx.request_repaint_after(d);
         }
     }
+}
+
+#[cfg(test)]
+impl Pet {
+    pub(crate) fn test_popup(&mut self) {
+        self.popup = Some(Instant::now());
+    }
+}
+#[cfg(test)]
+#[test]
+#[ignore = "Abre uma janela de teste por até 90 segundos com dados sintéticos"]
+fn popup_memory() {
+    if std::env::var_os("SARA_TEST_POPUP").is_none() {
+        return;
+    }
+    let mut data = Data::default();
+    let t = agenda::now() - chrono::TimeDelta::seconds(2);
+    data.tasks.push(agenda::Task {
+        title: "Teste do aviso da Sara".into(),
+        day: Some(t.date()),
+        time: Some(t.time()),
+        reminder: true,
+        ..Default::default()
+    });
+    crate::platform::run(data).unwrap();
+    let _ = std::fs::remove_file(Data::path().unwrap());
 }

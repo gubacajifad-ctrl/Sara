@@ -5,6 +5,37 @@ pub fn now() -> NaiveDateTime {
     Local::now().naive_local()
 }
 
+#[derive(Default, Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub enum Repeat {
+    #[default]
+    Once,
+    Daily,
+    Weekly,
+}
+impl Repeat {
+    fn days(self) -> Option<i64> {
+        match self {
+            Self::Once => None,
+            Self::Daily => Some(1),
+            Self::Weekly => Some(7),
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Once => "Uma vez",
+            Self::Daily => "Todo dia",
+            Self::Weekly => "Toda semana",
+        }
+    }
+    pub fn after(self, first: NaiveDateTime, now: NaiveDateTime) -> Option<NaiveDateTime> {
+        if first > now {
+            return Some(first);
+        }
+        let period = self.days()?;
+        let count = (now - first).num_days() / period + 1;
+        first.checked_add_signed(TimeDelta::days(count * period))
+    }
+}
 #[derive(Default, Clone, Serialize, Deserialize, Debug)]
 pub struct Task {
     pub title: String,
@@ -13,6 +44,8 @@ pub struct Task {
     pub day: Option<NaiveDate>,
     pub time: Option<NaiveTime>,
     pub seen: bool,
+    #[serde(default)]
+    pub repeat: Repeat,
 }
 pub fn load<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Task>, D::Error> {
     #[derive(Deserialize)]
@@ -40,6 +73,26 @@ impl Task {
         }
         Some(self.day?.and_time(self.time?))
     }
+    pub fn upcoming(&self, at: NaiveDateTime) -> Option<NaiveDateTime> {
+        self.repeat.after(self.due()?, at)
+    }
+    pub fn occurs(&self, d: NaiveDate) -> bool {
+        let Some(first) = self.day else { return false };
+        d == first
+            || (!self.done
+                && d > first
+                && self
+                    .repeat
+                    .days()
+                    .is_some_and(|step| (d - first).num_days() % step == 0))
+    }
+    pub fn dismiss(&mut self, at: NaiveDateTime) {
+        if let Some(next) = self.upcoming(at) {
+            self.day = Some(next.date())
+        } else {
+            self.seen = true
+        }
+    }
     pub fn when(&self) -> String {
         let mut s = self
             .day
@@ -47,6 +100,10 @@ impl Task {
             .unwrap_or_else(|| "Sem data".into());
         if let Some(t) = self.time {
             s.push_str(&t.format(" às %H:%M").to_string())
+        }
+        if self.repeat != Repeat::Once {
+            s.push_str(" • ");
+            s.push_str(self.repeat.label())
         }
         s
     }
@@ -62,6 +119,25 @@ impl Task {
             format!("{kind} • {} • {}", self.when(), self.title)
         }
     }
+}
+pub fn latest(tasks: &[Task], now: NaiveDateTime) -> Option<usize> {
+    tasks
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| {
+            let due = t.due()?;
+            if due > now {
+                return None;
+            }
+            let last = if let Some(period) = t.repeat.days() {
+                due + TimeDelta::days((now - due).num_days() / period * period)
+            } else {
+                due
+            };
+            Some((last, i))
+        })
+        .max()
+        .map(|(_, i)| i)
 }
 pub fn next(tasks: &[Task]) -> Option<(usize, NaiveDateTime)> {
     tasks
@@ -183,6 +259,8 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
     let today = now.date();
     let mut day = None;
     let mut time = None;
+    let mut repeat = Repeat::Once;
+    let mut weekday = false;
     let mut relative = None;
     let mut title = Vec::new();
     let mut i = 0;
@@ -190,7 +268,41 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
         let word = w[i];
         let get = |n| w.get(i + n).copied().unwrap_or("");
         let mut len = 1;
-        if word == "daqui" && matches!(get(1), "a" | "ha")
+        if word == "diariamente"
+            || word == "todo" && get(1) == "dia"
+            || word == "todos" && get(1) == "os" && get(2) == "dias"
+            || word == "todo" && get(1) == "o" && get(2) == "dia"
+            || word == "a" && get(1) == "cada" && get(2) == "dia"
+        {
+            repeat = Repeat::Daily;
+            len = if word == "diariamente" {
+                1
+            } else if get(1) == "dia" {
+                2
+            } else {
+                3
+            };
+        } else if word == "semanalmente"
+            || word == "toda" && get(1) == "semana"
+            || word == "todas" && get(1) == "as" && get(2) == "semanas"
+            || word == "a" && get(1) == "cada" && get(2) == "semana"
+        {
+            repeat = Repeat::Weekly;
+            len = if word == "semanalmente" {
+                1
+            } else if word == "toda" {
+                2
+            } else {
+                3
+            };
+        } else if matches!(word, "toda" | "todo")
+            && [
+                "domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado",
+            ]
+            .contains(&get(1).trim_end_matches("-feira"))
+        {
+            repeat = Repeat::Weekly;
+        } else if word == "daqui" && matches!(get(1), "a" | "ha")
             || word == "em"
                 && number(get(1)).is_some()
                 && matches!(
@@ -231,8 +343,9 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
         .iter()
         .position(|x| *x == word.trim_end_matches("-feira"))
         {
+            weekday = true;
             let diff = (d as i64 - i64::from(today.weekday().num_days_from_sunday())).rem_euclid(7);
-            day = Some(today + TimeDelta::days(if diff == 0 { 7 } else { diff }));
+            day = Some(today + TimeDelta::days(diff));
             if get(1) == "feira" {
                 len = 2
             }
@@ -296,19 +409,25 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
         day = Some(d.date());
         time = Some(d.time())
     }
-    if reminder && time.is_none() {
+    if (reminder || repeat != Repeat::Once) && time.is_none() {
         return Err(HELP);
     }
     if let Some(t) = time {
-        let d = day.unwrap_or_else(|| {
-            if t <= now.time() {
+        let mut d = day.unwrap_or_else(|| {
+            if t <= now.time() && repeat == Repeat::Once {
                 today + TimeDelta::days(1)
             } else {
                 today
             }
         });
         if d.and_time(t) <= now {
-            return Err("Esse horário já passou. Escolha outro horário.");
+            if repeat != Repeat::Once {
+                d = repeat.after(d.and_time(t), now).ok_or(HELP)?.date()
+            } else if weekday {
+                d += TimeDelta::days(7)
+            } else {
+                return Err("Esse horário já passou. Escolha outro horário.");
+            }
         }
         day = Some(d)
     }
@@ -319,7 +438,8 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
         title: title.into_iter().map(|t| t.0).collect::<Vec<_>>().join(" "),
         day,
         time,
-        reminder,
+        reminder: reminder || repeat != Repeat::Once,
+        repeat,
         ..Default::default()
     })
 }
@@ -327,6 +447,48 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
 mod tests {
     use super::*;
     use crate::app::{Event, Pet, data::Data};
+    #[test]
+    fn recurrence() {
+        let at = NaiveDate::from_ymd_opt(2026, 12, 31)
+            .unwrap()
+            .and_hms_opt(14, 0, 0)
+            .unwrap();
+        for (text, kind, days) in [
+            (
+                "Sara, me lembre de beber água todo dia às 9h",
+                Repeat::Daily,
+                1,
+            ),
+            (
+                "Me lembre todos os dias às nove de beber água",
+                Repeat::Daily,
+                1,
+            ),
+            (
+                "Me avise toda semana às nove de beber água",
+                Repeat::Weekly,
+                7,
+            ),
+            (
+                "Me lembre de beber água toda quinta-feira às nove",
+                Repeat::Weekly,
+                7,
+            ),
+            ("Lembrete: beber água toda sexta às nove", Repeat::Weekly, 1),
+        ] {
+            let mut t = parse(text, at).unwrap().unwrap();
+            assert_eq!(t.repeat, kind);
+            assert_eq!(t.title, "beber água");
+            let due = t.due().unwrap();
+            assert_eq!(due.date(), at.date() + TimeDelta::days(days));
+            let step = kind.days().unwrap();
+            assert!(t.occurs(due.date() + TimeDelta::days(step)));
+            t.dismiss(due + TimeDelta::days(2 * step));
+            assert_eq!(t.due(), Some(due + TimeDelta::days(3 * step)));
+            t.done = true;
+            assert!(t.upcoming(at).is_none());
+        }
+    }
     #[test]
     fn dates() {
         let base = NaiveDate::from_ymd_opt(2026, 12, 31)

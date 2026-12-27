@@ -1,15 +1,15 @@
 use super::*;
-const INK: Color32 = Color32::from_rgb(89, 40, 9);
-const GOLD: Color32 = Color32::from_rgb(255, 191, 49);
-const LIGHT: Color32 = Color32::from_rgb(255, 224, 103);
-const PAPER: Color32 = Color32::from_rgb(255, 249, 219);
+const INK: Color32 = Color32::from_rgb(45, 16, 32);
+const RUST: Color32 = Color32::from_rgb(206, 62, 14);
+const LIGHT: Color32 = Color32::from_rgb(255, 130, 21);
+const PAPER: Color32 = Color32::from_rgb(255, 237, 194);
 
 fn shell(p: &Painter, r: Rect) {
-    for (i, color) in [(0., INK), (2.7, GOLD), (5., LIGHT), (8., PAPER)] {
+    for (i, color) in [(0., INK), (2.3, RUST), (4., LIGHT), (6.5, PAPER)] {
         let s = r.shrink(i);
         let (x, y, a, b) = (s.left(), s.top(), s.right(), s.bottom());
         let m = s.center().y;
-        let k = 30. - i * 0.5;
+        let k = 24. - i * 0.5;
         p.add(Shape::convex_polygon(
             vec![
                 pos2(x, m - 4.),
@@ -41,7 +41,7 @@ fn shell(p: &Painter, r: Rect) {
 }
 impl Pet {
     fn acknowledge(&mut self, i: usize) {
-        self.data.tasks[i].seen = true;
+        self.data.tasks[i].dismiss(agenda::now());
         self.alert = None;
         self.save()
     }
@@ -77,22 +77,10 @@ impl Pet {
         if text.is_empty() {
             return;
         }
-        let area = Rect::from_center_size(c - vec2(223., 0.), vec2(302., 100.));
+        let area = Rect::from_center_size(c - vec2(203., 0.), vec2(262., 86.));
         let p = ui.painter();
         shell(p, area);
-        let gear = Rect::from_center_size(area.right_top() + vec2(-36., -4.), vec2(34., 30.));
-        let settings = ui
-            .interact(gear, Id::new("bubble-settings"), Sense::click())
-            .on_hover_cursor(CursorIcon::PointingHand);
-        p.rect_filled(gear, 8, INK);
-        p.rect_filled(
-            gear.shrink(2.4),
-            6,
-            if settings.hovered() { GOLD } else { LIGHT },
-        );
-        Icon::Settings.draw(p, gear.center(), 23., INK);
-        let mut job =
-            egui::text::LayoutJob::simple(short(&text, 160), FontId::proportional(16.), INK, 226.);
+        let mut job = egui::text::LayoutJob::simple(text, FontId::proportional(15.), INK, 201.);
         job.wrap.max_rows = if alert.is_some() { 2 } else { 3 };
         let g = p.layout_job(job);
         p.galley(
@@ -109,21 +97,17 @@ impl Pet {
             .on_hover_cursor(CursorIcon::PointingHand);
         if let Some(i) = alert {
             p.text(
-                area.center() + vec2(0., 25.),
+                area.center() + vec2(0., 21.),
                 Align2::CENTER_CENTER,
                 "Clique para dispensar",
                 FontId::proportional(13.),
-                Color32::from_rgb(143, 80, 17),
+                Color32::from_rgb(133, 48, 23),
             );
             if hit.clicked() {
                 self.acknowledge(i)
             }
         } else if hit.clicked() {
             self.expand(ui.ctx(), true)
-        }
-        if settings.clicked() {
-            self.expand(ui.ctx(), true);
-            self.page = Page::Settings;
         }
     }
 }

@@ -14,6 +14,12 @@ fn voice_dir() -> anyhow::Result<std::path::PathBuf> {
 }
 
 fn start() -> anyhow::Result<()> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--cancel-alerts")) {
+        return app::wake::uninstall();
+    }
+    if !app::wake::first_instance()? {
+        return Ok(());
+    }
     #[cfg(all(feature = "portable", not(any(test, feature = "bench-voice"))))]
     {
         let check =

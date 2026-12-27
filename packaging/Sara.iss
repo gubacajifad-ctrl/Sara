@@ -1,5 +1,5 @@
 ﻿#ifndef Version
-#define Version "0.5.0"
+#define Version "0.6.0"
 #endif
 #define ModelHash GetSHA256OfFile(SourcePath + "\..\voz\modelos\base-q8.bin")
 [Setup]
@@ -55,6 +55,8 @@ Source: "..\docs\LICENCAS-VOZ.txt"; DestDir: "{app}\voz"; Flags: ignoreversion
 Source: "..\target\asr\bin\quantize.exe"; Flags: dontcopy
 Source: "..\voz\modelos\tiny-q5.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion
 Source: "..\voz\modelos\base.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion; AfterInstall: PrepareModel
+[UninstallRun]
+Filename: "{app}\Sara.exe"; Parameters: "--cancel-alerts"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "SaraCancelAlerts"
 [UninstallDelete]
 Type: files; Name: "{app}\voz\modelos\base-q8.bin"
 [Icons]

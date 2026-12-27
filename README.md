@@ -16,7 +16,7 @@ A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como
 
 Na área de trabalho, a Sara pisca e move as orelhas e a cauda. Após 15 segundos de inatividade ela se enrosca e dorme. Passe o ponteiro sobre a raposa para acordá-la. O primeiro clique também serve para gravar quando ela está dormindo.
 
-## Agenda da Sara 0.5.0
+## Agenda da Sara 0.6.0
 
 ![Balão da Sara](docs/balao.png)
 
@@ -24,6 +24,8 @@ Para criar itens por voz, clique na raposa, fale e clique de novo. Você também
 
 - “Sara, me lembre de beber água daqui a dez minutos.”
 - “Me lembre de ligar para Ana amanhã às três e meia da tarde.”
+- “Me lembre de regar as plantas todo dia às oito.”
+- “Me lembre de revisar a agenda toda segunda-feira às nove.”
 - “Crie uma tarefa para comprar pão amanhã.”
 - “Tarefa: organizar arquivos.”
 
@@ -31,7 +33,13 @@ Confira a data e o horário na confirmação. Se disser apenas o horário, a Sar
 
 Abra **Minhas tarefas** para selecionar o dia no calendário, escrever o título, preencher o horário no formato HH:MM e clicar em **Adicionar**. O ponto sob o dia indica itens pendentes. Use **Ver todas** para incluir as tarefas sem data. O lápis edita, a caixa marca a conclusão e a lixeira exclui.
 
-Deixe a Sara aberta para receber os avisos no horário local do Windows. Ao reabrir, ela mostra avisos vencidos que ainda não foram dispensados. Dispensar o aviso mantém o item na agenda.
+Em **Minhas tarefas → Lembrete**, escolha **Uma vez**, **Todo dia** ou **Toda semana**. A data selecionada define o primeiro dia da série. A repetição semanal usa o mesmo dia da semana. Se a hora já passou, a Sara calcula a próxima ocorrência. Dispensar um aviso recorrente avança para a próxima data. Marcar o item como concluído ou excluí-lo interrompe a série.
+
+### Com a Sara fechada
+
+A Sara usa o Agendador de Tarefas do Windows para registrar o próximo horário, sem serviço residente. A tarefa Sara-Lembretes guarda o caminho do programa e o argumento de inicialização. O texto fica no perfil local. Quando a Sara está fechada, a raposa aparece para mostrar o aviso. Clique no balão para dispensá-lo. Se você não interagir, a janela temporária fecha depois de cerca de 90 segundos e o aviso continua pendente. Dois cliques na raposa abrem o aplicativo completo.
+
+O computador deve estar ligado e a sessão do Windows iniciada. Suspensão, bloqueio da sessão e políticas do Agendador podem atrasar a entrega. Abra a Sara para conferir avisos pendentes. Se o Windows bloquear o agendamento, mantenha a Sara aberta. A desinstalação remove o agendamento e mantém os dados da agenda.
 
 ![Calendário de tarefas e lembretes](docs/agenda.png)
 
@@ -72,6 +80,6 @@ cargo clippy --release --all-targets --all-features -- -D warnings
 cargo test --release -- --include-ignored --test-threads=1
 ~~~
 
-Os testes de integração abrem o microfone por meio segundo e descartam as amostras. Para testar a transcrição usam fala sintética e um provedor HTTP simulado localmente.
+Um teste agenda uma execução temporária do binário de testes e exclui a tarefa após verificar a entrega. Os testes de integração abrem o microfone por meio segundo e descartam as amostras. Para testar a transcrição usam fala sintética e um provedor HTTP simulado localmente.
 
 O código da aplicação fica em **src/app**, a integração com o Windows em **src/platform** e o instalador em **packaging/Sara.iss**. Consulte [as licenças dos componentes de voz](docs/LICENCAS-VOZ.txt) e o [patch do whisper.cpp](scripts/whisper.patch).

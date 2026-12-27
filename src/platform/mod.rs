@@ -104,6 +104,10 @@ impl Desktop {
 }
 impl ApplicationHandler<()> for Desktop {
     fn resumed(&mut self, events: &ActiveEventLoop) {
+        if self.app.finished() {
+            events.exit();
+            return;
+        }
         if self.window.is_none()
             && let Err(e) = self.open(events)
         {
@@ -135,6 +139,10 @@ impl ApplicationHandler<()> for Desktop {
         }
     }
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        if self.app.finished() {
+            events.exit();
+            return;
+        }
         if let Some(at) = self.next
             && at <= Instant::now()
         {
@@ -147,7 +155,13 @@ impl ApplicationHandler<()> for Desktop {
     }
 }
 pub fn run(data: Data) -> Result<()> {
+    #[cfg(not(test))]
     let events = EventLoop::new()?;
+    #[cfg(test)]
+    let events = {
+        use winit::platform::windows::EventLoopBuilderExtWindows;
+        EventLoop::builder().with_any_thread(true).build()?
+    };
     let proxy = events.create_proxy();
     let ctx = Context::default();
     let ui_thread = std::thread::current().id();
@@ -176,6 +190,8 @@ pub fn run(data: Data) -> Result<()> {
         next: None,
         error: None,
     };
+    #[cfg(test)]
+    desktop.app.test_popup();
     events.run_app(&mut desktop)?;
     if let Some(e) = desktop.error {
         return Err(e);

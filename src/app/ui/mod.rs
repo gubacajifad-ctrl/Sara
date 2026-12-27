@@ -543,9 +543,10 @@ mod tests {
             let mut app = Pet::new(&ctx, Data::default());
             app.page = page;
             if name == "agenda" {
+                app.planner.preview();
                 for sample in [
                     "Crie uma tarefa de organizar arquivos",
-                    "Me lembre de ligar para Ana amanhã às nove",
+                    "Me lembre de ligar para Ana toda semana às nove",
                 ] {
                     app.data
                         .tasks
@@ -625,16 +626,18 @@ mod tests {
             size,
             vec![egui::Event::Text("11:35".into())],
         );
+        click(&ctx, &mut app, pos2(891., 252.));
         click(&ctx, &mut app, pos2(933., 207.));
         let t = &app.data.tasks[0];
+        assert_eq!(t.repeat, agenda::Repeat::Daily);
         assert_eq!(t.title, "Regar plantas");
         assert!(t.reminder);
         assert_eq!(t.time, agenda::clock("11:35"));
         assert!(t.due().unwrap() > agenda::now());
         assert_eq!(Data::load().unwrap().tasks[0].title, t.title);
-        click(&ctx, &mut app, pos2(698., 319.));
+        click(&ctx, &mut app, pos2(698., 362.));
         assert!(app.data.tasks[0].done);
-        click(&ctx, &mut app, pos2(1166., 329.));
+        click(&ctx, &mut app, pos2(1166., 372.));
         assert!(app.data.tasks.is_empty());
         std::fs::remove_file(Data::path().unwrap()).unwrap();
     }

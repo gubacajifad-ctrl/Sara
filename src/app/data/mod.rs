@@ -38,19 +38,19 @@ pub struct Chat {
     pub folder: Option<PathBuf>,
 }
 impl Chat {
-    pub fn title(&self) -> String {
+    pub fn title(&self) -> &str {
         self.messages
             .first()
             .map(|m| {
-                m.text
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
-                    .chars()
-                    .take(65)
-                    .collect()
+                let end = m
+                    .text
+                    .char_indices()
+                    .enumerate()
+                    .find(|(n, (_, c))| *n == 65 || *c == '\n')
+                    .map_or(m.text.len(), |(_, (i, _))| i);
+                m.text[..end].trim_end_matches('\r')
             })
-            .unwrap_or_else(|| "Novo chat".into())
+            .unwrap_or("Novo chat")
     }
 }
 #[derive(Serialize, Deserialize)]

@@ -3,3 +3,8 @@
 *.ps1 text eol=lf
 *.png binary
 *.wav binary
+*.ico binary
+*.bmp binary
+*.idx binary
+*.gif binary
+*.iss text eol=crlf

@@ -3,8 +3,8 @@ mod audio;
 #[cfg(feature = "bench-voice")]
 pub(crate) use audio::bench::benchmark;
 pub(crate) mod data;
-use ui::orb;
-pub(crate) use ui::orb::window_icon;
+use ui::fox;
+pub(crate) use ui::fox::window_icon;
 mod ui;
 use anyhow::Result;
 use data::{Chat, Data, Message};
@@ -32,7 +32,7 @@ pub(crate) struct Pet {
     page: Page,
     full: bool,
     sidebar: bool,
-    orb: TextureHandle,
+    fox: fox::Fox,
     mic: Option<audio::Mic>,
     pending: Option<Instant>,
     working: Option<&'static str>,
@@ -61,7 +61,7 @@ impl Pet {
             page: Page::Chat,
             full: false,
             sidebar: true,
-            orb: orb::texture(ctx),
+            fox: fox::Fox::new(ctx),
             mic: None,
             pending: None,
             working: None,
@@ -105,6 +105,7 @@ impl Pet {
     fn expand(&mut self, ctx: &Context, full: bool) {
         self.pending = None;
         self.full = full;
+        self.fox.wake();
         if full {
             self.position = ctx.input(|i| i.viewport().outer_rect.map(|r| r.min));
             self.page = Page::Chat;
@@ -155,15 +156,23 @@ impl Pet {
         self.scroll = true;
         self.save();
     }
-    fn send(&mut self, ctx: &Context, id: usize, text: String) {
-        let text = text.trim().to_string();
+    fn send(&mut self, ctx: &Context, id: usize, mut text: String) {
+        text.truncate(text.trim_end().len());
+        let leading = text.len() - text.trim_start().len();
+        if leading != 0 {
+            text.drain(..leading);
+        }
         if text.is_empty() {
             return;
         }
         self.data.current = id;
         self.data.adapt_to(&text);
-        self.add(id, true, text.clone());
-        match actions::run(&self.data, &text) {
+        self.add(id, true, text);
+        let sent = self.data.chats[id]
+            .messages
+            .last()
+            .expect("mensagem recém-inserida");
+        match actions::run(&self.data, &sent.text) {
             Ok(Some(s)) => {
                 self.notify(&s);
                 self.add(id, false, s);
@@ -312,9 +321,8 @@ impl Pet {
             ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
         }
         if self.mic.is_some() {
-            let interval = if !self.full {
-                85
-            } else if self.page == Page::Chat
+            let interval = if self.full
+                && self.page == Page::Chat
                 && self.data.chats[self.data.current].messages.is_empty()
             {
                 125

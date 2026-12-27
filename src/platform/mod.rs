@@ -38,9 +38,9 @@ impl Desktop {
             self.surface = Some(Surface::new([w, h])?);
         }
         let mut raw = self.input.take_egui_input(window);
-        let mut info = raw.viewports.entry(ViewportId::ROOT).or_default().clone();
-        egui_winit::update_viewport_info(&mut info, &self.ctx, window, false);
-        raw.viewports.insert(ViewportId::ROOT, info.clone());
+        let info = raw.viewports.entry(ViewportId::ROOT).or_default();
+        egui_winit::update_viewport_info(info, &self.ctx, window, false);
+        let mut info = info.clone();
         let mut out = self.ctx.run_ui(raw, |root| self.app.update(root));
         self.input
             .handle_platform_output(window, out.platform_output);

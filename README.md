@@ -1,18 +1,30 @@
 # Sara para Windows
 
-[**Baixar Sara.exe**](https://github.com/gubacajifad-ctrl/Sara/releases/latest/download/Sara.exe) · [Versões e SHA-256](https://github.com/gubacajifad-ctrl/Sara/releases) · [Desempenho](docs/voz.md)
+[**Baixar Sara-Setup.exe**](https://github.com/gubacajifad-ctrl/Sara/releases/latest/download/Sara-Setup.exe) · [Versões e SHA-256](https://github.com/gubacajifad-ctrl/Sara/releases) · [Sprites](assets/fox.png) · [Desempenho da voz](docs/voz.md)
 
-A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como um orb azul. A transcrição de voz roda localmente pelo Whisper.
+A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como uma raposa em pixel art. A transcrição de voz roda localmente pelo Whisper.
+
+![Animação da Sara](assets/sara.gif)
 
 ![Chat da Sara](docs/chat.png)
 
 ## Começar
 
-1. Baixe **Sara.exe** e abra o arquivo. O pacote já inclui o motor e os três modelos de voz. Não exige instalação, Rust ou privilégios de administrador.
-2. Dê dois cliques no orb. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
-3. Pressione **Esc** para voltar ao orb. Clique uma vez para gravar, fale e clique novamente para transcrever e enviar.
+1. Abra **Sara-Setup.exe** na pasta de downloads do navegador. Se usa a versão portátil, feche-a antes. Confira a pasta de instalação e clique em **Instalar**. A opção de criar um atalho na Área de Trabalho vem marcada.
+2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
+3. Pressione **Esc** para voltar à raposa. Clique uma vez para gravar, fale e clique novamente para transcrever e enviar.
 
-O pacote é para Windows 10 ou 11 x64 com suporte a AVX2, FMA, F16C e BMI2. No primeiro uso, a Sara extrai cerca de 266 MB para `%LOCALAPPDATA%\SaraRust\voz`. Reserve cerca de 550 MB livres incluindo o download. O executável não tem assinatura digital. O arquivo SHA256SUMS.txt da versão contém o hash para conferência.
+Na área de trabalho, a Sara pisca e move as orelhas e a cauda. Após 15 segundos de inatividade ela se enrosca e dorme. Passe o ponteiro sobre a raposa para acordá-la. O primeiro clique também serve para gravar quando ela está dormindo.
+
+## Sprites
+
+O desenho em pixel art está em [art/src/main.rs](art/src/main.rs). A [folha de sprites](assets/fox.png) tem 20 quadros de 48 × 48 pixels com fundo transparente. A versão compacta em assets/fox.idx contém a paleta RGBA e os índices dos pixels. A Sara carrega uma textura e escolhe o quadro pela posição na folha.
+
+Para redesenhar a folha e a prévia animada depois de editar a arte, execute `cargo run --manifest-path art/Cargo.toml --target-dir target/art` na raiz e recompile o aplicativo. A [prévia](assets/sara.gif) encurta a espera antes do sono.
+
+O pacote é para Windows 10 ou 11 x64 com suporte a AVX2, FMA, F16C e BMI2. O instalador de 248 MB já inclui o Whisper e os três modelos. A instalação ocupa cerca de 280 MB, sem extrair outra cópia dos modelos no primeiro uso. O executável não tem assinatura digital. Confira o hash com `Get-FileHash .\Sara-Setup.exe` e compare com **Sara-Setup.sha256** na página da versão.
+
+A Sara fica em `%LOCALAPPDATA%\Programs\Sara` por padrão. Use **Alterar** para escolher outra pasta. A instalação é só para sua conta e dispensa administrador. Depois, abra a Sara pelo menu Iniciar ou pelo atalho e, se quiser, apague o instalador. A desinstalação em **Configurações → Aplicativos** mantém o histórico e as preferências.
 
 ## Voz e privacidade
 
@@ -24,16 +36,14 @@ O áudio é processado localmente. O texto transcrito e o contexto da conversa v
 
 ## Compilar
 
-Use PowerShell 7, Rust estável para Windows x64 (edição 2024), Git, CMake 3.31, Ninja e LLVM-MinGW com clang e clang++ no PATH. Para o Rust GNU também são necessários os binutils do MinGW-w64. Na raiz do projeto, execute os comandos abaixo. A preparação do motor precisa de internet para obter o código e os modelos.
+Instale o Inno Setup 6 com o idioma Português Brasileiro. Use PowerShell 7, Rust estável para Windows x64 (edição 2024), Git, CMake 3.31, Ninja e LLVM-MinGW com clang e clang++ no PATH. Para o Rust GNU também são necessários os binutils do MinGW-w64. Na raiz do projeto, execute os comandos abaixo. A preparação do motor precisa de internet para obter o código e os modelos.
 
 ~~~powershell
 ./scripts/motor.ps1
-./scripts/compilar.ps1
-./scripts/publicar-exe.ps1
-./scripts/verificar-exe.ps1
+./scripts/instalador.ps1
 ~~~
 
-O executável de desenvolvimento fica ao lado da pasta voz. A versão para distribuição em **dist/Sara.exe** inclui todos os recursos de voz. Para revalidar os arquivos locais, execute `Sara.exe --verificar-voz`.
+O instalador e o arquivo SHA-256 ficam em **dist**. Para desenvolvimento, use `./scripts/compilar.ps1` para gerar o aplicativo ao lado da pasta de voz. Os scripts publicar-exe e verificar-exe são exclusivos da variante portátil.
 
 ## Testar
 
@@ -45,4 +55,4 @@ cargo test --release -- --include-ignored --test-threads=1
 
 Os testes de integração abrem o microfone por meio segundo e descartam as amostras. Para testar a transcrição usam fala sintética e um provedor HTTP simulado localmente.
 
-O código da aplicação fica em **src/app**, a integração com o Windows em **src/platform** e o empacotamento em **src/portable.rs**. Consulte [as licenças dos componentes de voz](docs/LICENCAS-VOZ.txt) e o [patch do whisper.cpp](scripts/whisper.patch).
+O código da aplicação fica em **src/app**, a integração com o Windows em **src/platform** e o instalador em **packaging/Sara.iss**. Consulte [as licenças dos componentes de voz](docs/LICENCAS-VOZ.txt) e o [patch do whisper.cpp](scripts/whisper.patch).

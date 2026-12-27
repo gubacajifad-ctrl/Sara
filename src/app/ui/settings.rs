@@ -286,7 +286,7 @@ impl Pet {
         ui.horizontal(|ui| {
             ui.label(RichText::new(*title).size(25.).strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if tool(ui, Icon::Collapse, "Voltar ao orb • Esc") {
+                if tool(ui, Icon::Collapse, "Voltar à raposa • Esc") {
                     self.expand(ctx, false)
                 }
             });

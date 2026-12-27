@@ -100,8 +100,8 @@ fn line(ui: &mut Ui, c: Icon, label: &str, active: bool) -> bool {
     response.on_hover_cursor(CursorIcon::PointingHand).clicked()
 }
 fn short(s: &str, n: usize) -> String {
-    if s.chars().count() > n {
-        format!("{}…", s.chars().take(n).collect::<String>())
+    if let Some((end, _)) = s.char_indices().nth(n) {
+        format!("{}…", &s[..end])
     } else {
         s.into()
     }
@@ -116,17 +116,12 @@ impl Pet {
                 let r = ui
                     .interact(
                         Rect::from_center_size(c, Vec2::splat(102.)),
-                        Id::new("orb"),
+                        Id::new("fox"),
                         Sense::click_and_drag(),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand);
-                orb::paint(
-                    ui,
-                    &self.orb,
-                    c,
-                    46. + if r.hovered() { 2. } else { 0. },
-                    self.mic.is_some(),
-                );
+                let active = self.pending.is_some() || !self.status().is_empty();
+                self.fox.mini(ui, c, &r, active, self.mic.is_some());
                 if r.drag_started() {
                     self.pending = None;
                     ctx.send_viewport_cmd(ViewportCommand::StartDrag)
@@ -172,7 +167,7 @@ impl Pet {
     fn sidebar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(48., 50.), Sense::hover());
-            orb::paint(ui, &self.orb, rect.center(), 17., false);
+            self.fox.draw(ui, rect.center(), 42., 0);
             ui.label(RichText::new("Sara").strong().size(27.));
         });
         ui.add_space(19.);
@@ -252,7 +247,7 @@ impl Pet {
             if line(
                 ui,
                 if mini { Icon::None } else { Icon::Chat },
-                &chat.title(),
+                chat.title(),
                 self.page == Page::Chat && i == self.data.current,
             ) {
                 self.chat(i)
@@ -286,15 +281,15 @@ impl Pet {
                         self.sidebar = !self.sidebar
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if tool(ui, Icon::Collapse, "Voltar ao orb • Esc") {
+                        if tool(ui, Icon::Collapse, "Voltar à raposa • Esc") {
                             self.expand(ctx, false)
                         }
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                             let title = match self.page {
                                 Page::Chat => self.data.chats[self.data.current].title(),
-                                Page::History => "Histórico".into(),
-                                Page::Tasks => "Minhas tarefas".into(),
-                                Page::Settings => "Configurações".into(),
+                                Page::History => "Histórico",
+                                Page::Tasks => "Minhas tarefas",
+                                Page::Settings => "Configurações",
                             };
                             ui.add(Label::new(RichText::new(title).strong().size(18.)).truncate());
                         });
@@ -381,7 +376,7 @@ impl Pet {
                 ui.vertical_centered(|ui| {
                     ui.add_space((h * 0.45 - 98.).max(0.));
                     let (rect, _) = ui.allocate_exact_size(vec2(130., 120.), Sense::hover());
-                    orb::paint(ui, &self.orb, rect.center(), 43., self.mic.is_some());
+                    self.fox.chat(ui, rect.center(), self.mic.is_some());
                     ui.label(RichText::new("Como posso ajudar?").size(29.).strong());
                     if let Some(folder) = &chat.folder {
                         ui.colored_label(MUTED, folder.display().to_string());
@@ -746,4 +741,4 @@ mod tests {
     }
 }
 
-pub(super) mod orb;
+pub(super) mod fox;

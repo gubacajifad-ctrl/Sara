@@ -1,0 +1,94 @@
+--- a/include/whisper.h
++++ b/include/whisper.h
+@@ -125,6 +125,7 @@
+         int dtw_n_top;
+         struct whisper_aheads dtw_aheads;
+ 
++        int initial_audio_ctx; // Sara CLI: size scratch buffers for the requested window.
+         size_t dtw_mem_size; // TODO: remove
+     };
+ 
+--- a/examples/cli/cli.cpp
++++ b/examples/cli/cli.cpp
+@@ -994,6 +994,10 @@
+ 
+     cparams.use_gpu    = params.use_gpu;
+     cparams.flash_attn = params.flash_attn;
++    // Language detection runs before the requested context is applied.
++    if (params.language != "auto" && !params.detect_language && !params.translate && params.n_processors == 1) {
++        cparams.initial_audio_ctx = params.audio_ctx;
++    }
+ 
+     if (!params.dtw.empty()) {
+         cparams.dtw_token_timestamps = true;
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -3389,6 +3389,10 @@
+ 
+ struct whisper_state * whisper_init_state(whisper_context * ctx) {
+     whisper_state * state = new whisper_state;
++    const int requested = ctx->params.initial_audio_ctx;
++    const int audio_ctx = requested > 0 && requested <= ctx->model.hparams.n_audio_ctx
++        ? requested : ctx->model.hparams.n_audio_ctx;
++    state->exp_n_audio_ctx = audio_ctx;
+ 
+     state->backends = whisper_backend_init(ctx->params);
+     if (state->backends.empty()) {
+@@ -3417,7 +3421,7 @@
+     if (!whisper_kv_cache_init(state->kv_cross, state->backends[0], ctx->itype,
+                 ctx->model.hparams.n_text_state,
+                 ctx->model.hparams.n_text_layer,
+-                GGML_PAD(ctx->model.hparams.n_audio_ctx, 256))) {
++                GGML_PAD(audio_ctx, 256))) {
+         WHISPER_LOG_ERROR("%s: whisper_kv_cache_init() failed for cross-attention cache\n", __func__);
+         whisper_free_state(state);
+         return nullptr;
+@@ -3431,7 +3435,7 @@
+     if (!whisper_kv_cache_init(state->kv_pad, state->backends[0], ctx->itype,
+                 ctx->model.hparams.n_audio_state,
+                 1,
+-                GGML_PAD(ctx->model.hparams.n_audio_ctx, 256))) {
++                GGML_PAD(audio_ctx, 256))) {
+         WHISPER_LOG_ERROR("%s: whisper_kv_cache_init() failed for self-attention cache\n", __func__);
+         whisper_free_state(state);
+         return nullptr;
+@@ -3471,7 +3475,8 @@
+     }
+ #endif
+ 
+-    state->logits.reserve(ctx->vocab.n_vocab * ctx->model.hparams.n_text_ctx);
++    // Grow on demand in whisper_decode_internal rather than reserving 448 rows.
++    state->logits.reserve(ctx->vocab.n_vocab * 8);
+ 
+     state->batch = whisper_batch_init(ctx->model.hparams.n_text_ctx, WHISPER_MAX_DECODERS);
+ 
+@@ -3539,8 +3544,9 @@
+                 [&]() {
+                     const auto & hparams = ctx->model.hparams;
+ 
+-                    // TODO: make sure this is the worst-case scenario
+-                    const int n_tokens = hparams.n_text_ctx;
++                    // The CPU scheduler grows this scratch graph for larger prompts.
++                    // This is only the initial allocation, not a decoding limit.
++                    const int n_tokens = std::min(8, int(hparams.n_text_ctx));
+                     const int n_past   = 0;
+ 
+                     whisper_batch_prep_legacy(state->batch, nullptr, n_tokens, n_past, 0);
+@@ -3632,6 +3638,7 @@
+             /*.n_heads          =*/ 0,
+             /*.heads            =*/ NULL,
+         },
++        /*.initial_audio_ctx    =*/ 0,
+         /*.dtw_mem_size         =*/ 1024*1024*128,
+     };
+     return result;
+--- a/examples/common.cpp
++++ b/examples/common.cpp
+@@ -1,6 +1,7 @@
+ #define _USE_MATH_DEFINES // for M_PI
+ 
+ #include "common.h"
+ 
++#include <algorithm>
+ #include <cmath>
+ #include <codecvt>

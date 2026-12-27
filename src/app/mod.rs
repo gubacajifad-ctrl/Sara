@@ -1,0 +1,330 @@
+mod actions;
+mod audio;
+#[cfg(feature = "bench-voice")]
+pub(crate) use audio::bench::benchmark;
+pub(crate) mod data;
+use ui::orb;
+pub(crate) use ui::orb::window_icon;
+mod ui;
+use anyhow::Result;
+use data::{Chat, Data, Message};
+use egui::*;
+use std::{
+    path::PathBuf,
+    sync::mpsc::{self, Receiver, Sender},
+    time::{Duration, Instant},
+};
+pub(crate) const MINI: [f32; 2] = [288., 220.];
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Chat,
+    History,
+    Tasks,
+    Settings,
+}
+enum Event {
+    Voice(usize, Result<String>),
+    Answer(usize, Result<String>),
+    Models(usize, Result<Vec<String>>),
+}
+pub(crate) struct Pet {
+    data: Data,
+    page: Page,
+    full: bool,
+    sidebar: bool,
+    orb: TextureHandle,
+    mic: Option<audio::Mic>,
+    pending: Option<Instant>,
+    working: Option<&'static str>,
+    fetching: bool,
+    notice: String,
+    until: Instant,
+    tx: Sender<Event>,
+    rx: Receiver<Event>,
+    draft: String,
+    task: String,
+    attachment: Option<PathBuf>,
+    section: usize,
+    search: String,
+    devices: Vec<String>,
+    expanded: Option<usize>,
+    custom: String,
+    position: Option<Pos2>,
+    scroll: bool,
+}
+impl Pet {
+    pub(crate) fn new(ctx: &Context, data: Data) -> Self {
+        ui::style(ctx);
+        let (tx, rx) = mpsc::channel();
+        Self {
+            data,
+            page: Page::Chat,
+            full: false,
+            sidebar: true,
+            orb: orb::texture(ctx),
+            mic: None,
+            pending: None,
+            working: None,
+            fetching: false,
+            notice: String::new(),
+            until: Instant::now(),
+            tx,
+            rx,
+            draft: String::new(),
+            task: String::new(),
+            attachment: None,
+            section: 0,
+            search: String::new(),
+            devices: Vec::new(),
+            expanded: None,
+            custom: String::new(),
+            position: None,
+            scroll: false,
+        }
+    }
+    fn notify(&mut self, s: impl ToString) {
+        self.notice = s.to_string();
+        self.until = Instant::now() + Duration::from_secs(9)
+    }
+    fn status(&self) -> &str {
+        if self.mic.is_some() {
+            "Ouvindo…"
+        } else if let Some(s) = self.working {
+            s
+        } else if Instant::now() < self.until {
+            &self.notice
+        } else {
+            ""
+        }
+    }
+    fn save(&mut self) {
+        if let Err(e) = self.data.save() {
+            self.notify(format!("Erro ao salvar • {e}"))
+        }
+    }
+    fn expand(&mut self, ctx: &Context, full: bool) {
+        self.pending = None;
+        self.full = full;
+        if full {
+            self.position = ctx.input(|i| i.viewport().outer_rect.map(|r| r.min));
+            self.page = Page::Chat;
+            self.scroll = true;
+        }
+        ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if full {
+            WindowLevel::Normal
+        } else {
+            WindowLevel::AlwaysOnTop
+        }));
+        ctx.send_viewport_cmd(ViewportCommand::Fullscreen(full));
+        if !full {
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(MINI.into()));
+            if let Some(p) = self.position {
+                ctx.send_viewport_cmd(ViewportCommand::OuterPosition(p))
+            }
+        }
+    }
+    fn job(&self, ctx: &Context, work: impl FnOnce() -> Event + Send + 'static) {
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(work());
+            ctx.request_repaint();
+        });
+    }
+    fn record(&mut self, ctx: &Context) {
+        if self.working.is_some() {
+            return;
+        }
+        if let Some(mic) = self.mic.take() {
+            self.working = Some("Transcrevendo…");
+            let id = self.data.current;
+            let samples = mic.finish();
+            let voice = self.data.voice.clone();
+            self.job(ctx, move || {
+                Event::Voice(id, samples.and_then(|s| audio::transcribe(s, &voice)))
+            });
+        } else {
+            match audio::Mic::open(self.data.voice.device.as_deref()) {
+                Ok(m) => self.mic = Some(m),
+                Err(e) => self.notify(e),
+            }
+        }
+    }
+    fn add(&mut self, id: usize, mine: bool, text: String) {
+        self.data.chats[id].messages.push(Message { mine, text });
+        self.scroll = true;
+        self.save();
+    }
+    fn send(&mut self, ctx: &Context, id: usize, text: String) {
+        let text = text.trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        self.data.current = id;
+        self.data.adapt_to(&text);
+        self.add(id, true, text.clone());
+        match actions::run(&self.data, &text) {
+            Ok(Some(s)) => {
+                self.notify(&s);
+                self.add(id, false, s);
+                return;
+            }
+            Err(e) => {
+                self.notify(e);
+                return;
+            }
+            _ => {}
+        }
+        let p = self.data.providers[self.data.active].connection(Some(&self.data.model));
+        let body = p.chat_body(
+            &self.data.model,
+            &self.data.prompt(),
+            &self.data.chats[id].messages,
+        );
+        self.working = Some("Pensando…");
+        self.job(ctx, move || {
+            Event::Answer(id, body.and_then(|bytes| p.reply(bytes)))
+        });
+    }
+    fn submit(&mut self, ctx: &Context) {
+        let mut text = std::mem::take(&mut self.draft);
+        if let Some(path) = &self.attachment {
+            use std::io::Read;
+            let contents = std::fs::File::open(path).and_then(|f| {
+                let mut value = String::new();
+                f.take(65537).read_to_string(&mut value)?;
+                Ok(value)
+            });
+            match contents {
+                Ok(s) if s.len() <= 65536 => text.push_str(&format!(
+                    "\n\nArquivo • {}\n{s}",
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                )),
+                _ => {
+                    self.draft = text;
+                    self.notify("Selecione um arquivo de texto UTF-8 de até 64 KB.");
+                    return;
+                }
+            }
+        }
+        self.attachment = None;
+        self.send(ctx, self.data.current, text);
+    }
+    fn events(&mut self, ctx: &Context) {
+        while let Ok(event) = self.rx.try_recv() {
+            match event {
+                Event::Voice(id, res) => {
+                    self.working = None;
+                    match res {
+                        Ok(text) => self.send(ctx, id, text),
+                        Err(e) => self.notify(e),
+                    }
+                }
+                Event::Answer(id, res) => {
+                    self.working = None;
+                    match res {
+                        Ok(text) => {
+                            if !self.full {
+                                self.notify(&text)
+                            } else {
+                                self.notice.clear()
+                            }
+                            self.add(id, false, text)
+                        }
+                        Err(e) => self.notify(e),
+                    }
+                }
+                Event::Models(i, res) => {
+                    self.fetching = false;
+                    match res {
+                        Ok(models) => {
+                            let p = &mut self.data.providers[i];
+                            p.enabled.retain(|m| models.binary_search(m).is_ok());
+                            if p.enabled.is_empty() {
+                                p.enabled = models.clone();
+                            }
+                            p.models = models;
+                            self.notify("Modelos encontrados. Selecione os desejados.");
+                        }
+                        Err(e) => self.notify(e),
+                    }
+                }
+            }
+        }
+        if self.pending.is_some_and(|t| Instant::now() >= t) {
+            self.pending = None;
+            self.record(ctx)
+        }
+        if self
+            .mic
+            .as_ref()
+            .is_some_and(|m| m.failed() || m.start.elapsed().as_secs() >= 120)
+        {
+            self.record(ctx)
+        }
+    }
+    fn chat(&mut self, id: usize) {
+        self.data.current = id;
+        self.page = Page::Chat;
+        self.scroll = true;
+        self.draft.clear();
+        self.attachment = None;
+        self.save()
+    }
+    fn new_chat(&mut self, folder: Option<PathBuf>) {
+        if let Some(id) = self
+            .data
+            .chats
+            .iter()
+            .position(|c| c.folder == folder && c.messages.is_empty())
+        {
+            self.chat(id)
+        } else {
+            self.data.chats.push(Chat {
+                folder,
+                ..Default::default()
+            });
+            self.chat(self.data.chats.len() - 1)
+        }
+    }
+}
+impl Pet {
+    pub(crate) fn update(&mut self, root: &mut Ui) {
+        let ctx = &root.ctx().clone();
+        #[cfg(feature = "bench-voice")]
+        if audio::bench::running() {
+            self.working = Some("Transcrevendo…");
+            root.disable();
+            self.mini(root);
+            return;
+        }
+        self.events(ctx);
+        if self.full && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.expand(ctx, false)
+        }
+        if self.full {
+            self.desktop(root)
+        } else {
+            self.mini(root)
+        }
+        // Wake on interaction, background results and explicit deadlines only.
+        if let Some(deadline) = self.pending {
+            ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
+        }
+        if self.mic.is_some() {
+            let interval = if !self.full {
+                85
+            } else if self.page == Page::Chat
+                && self.data.chats[self.data.current].messages.is_empty()
+            {
+                125
+            } else {
+                500
+            };
+            ctx.request_repaint_after(Duration::from_millis(interval));
+        }
+        if let Some(d) = self.until.checked_duration_since(Instant::now()) {
+            ctx.request_repaint_after(d);
+        }
+    }
+}

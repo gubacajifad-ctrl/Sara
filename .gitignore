@@ -1,0 +1,11 @@
+/target/
+/dist/
+/voz/
+/Sara.exe
+*.log
+.env*
+*.bin
+*.pdb
+*.dll
+*.exe
+*.zip

@@ -59,7 +59,8 @@ pub struct Data {
     pub voice: Voice,
     pub chats: Vec<Chat>,
     pub current: usize,
-    pub tasks: Vec<(bool, String)>,
+    #[serde(default, deserialize_with = "super::agenda::load")]
+    pub tasks: Vec<super::agenda::Task>,
     pub folders: Vec<PathBuf>,
     pub providers: Vec<Provider>,
     pub active: usize,
@@ -145,7 +146,7 @@ impl Data {
         }
         p
     }
-    fn path() -> Result<PathBuf> {
+    pub(super) fn path() -> Result<PathBuf> {
         if cfg!(test) {
             return Ok(std::env::temp_dir().join(format!(
                 "sara-test-{}-{:?}.bin",

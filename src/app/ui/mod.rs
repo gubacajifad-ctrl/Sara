@@ -1,6 +1,8 @@
 use super::*;
 use egui::Frame;
+mod bubble;
 mod icons;
+pub(super) mod planner;
 mod settings;
 use icons::Icon;
 const BG: Color32 = Color32::from_rgb(23, 23, 31);
@@ -112,15 +114,16 @@ impl Pet {
         CentralPanel::default()
             .frame(Frame::NONE)
             .show_inside(root, |ui| {
-                let c = pos2(ui.max_rect().center().x, 148.);
+                let c = pos2(ui.max_rect().right() - 74., 83.);
                 let r = ui
                     .interact(
-                        Rect::from_center_size(c, Vec2::splat(102.)),
+                        Rect::from_center_size(c, Vec2::splat(134.)),
                         Id::new("fox"),
                         Sense::click_and_drag(),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand);
-                let active = self.pending.is_some() || !self.status().is_empty();
+                let active =
+                    self.alert.is_some() || self.pending.is_some() || !self.status().is_empty();
                 self.fox.mini(ui, c, &r, active, self.mic.is_some());
                 if r.drag_started() {
                     self.pending = None;
@@ -133,27 +136,7 @@ impl Pet {
                         self.pending = Some(Instant::now() + Duration::from_millis(355))
                     }
                 }
-                let s = self.status();
-                if !s.is_empty() {
-                    let galley = ui.painter().layout(
-                        short(s, 76),
-                        FontId::proportional(16.),
-                        Color32::WHITE,
-                        249.,
-                    );
-                    let bubble = Rect::from_center_size(
-                        pos2(c.x, 78. - galley.size().y / 2.),
-                        galley.size() + vec2(26., 18.),
-                    );
-                    ui.painter().rect_filled(bubble, 15, CARD);
-                    ui.painter().add(Shape::convex_polygon(
-                        vec![pos2(c.x - 8., 86.), pos2(c.x, 95.), pos2(c.x + 8., 86.)],
-                        CARD,
-                        Stroke::NONE,
-                    ));
-                    ui.painter()
-                        .galley(bubble.min + vec2(13., 9.), galley, Color32::WHITE);
-                }
+                self.bubble(ui, c);
             });
     }
     fn folder(&mut self) {
@@ -288,7 +271,7 @@ impl Pet {
                             let title = match self.page {
                                 Page::Chat => self.data.chats[self.data.current].title(),
                                 Page::History => "Histórico",
-                                Page::Tasks => "Minhas tarefas",
+                                Page::Tasks => "Tarefas e lembretes",
                                 Page::Settings => "Configurações",
                             };
                             ui.add(Label::new(RichText::new(title).strong().size(18.)).truncate());
@@ -319,40 +302,6 @@ impl Pet {
                 );
             });
     }
-    fn tasks(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            let r = ui.add(
-                TextEdit::singleline(&mut self.task)
-                    .hint_text("Nova tarefa")
-                    .desired_width(ui.available_width() - 130.)
-                    .margin(10),
-            );
-            if (ui.button("Adicionar").clicked()
-                || r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
-                && !self.task.trim().is_empty()
-            {
-                self.data
-                    .tasks
-                    .push((false, std::mem::take(&mut self.task)));
-                self.save()
-            }
-        });
-        ScrollArea::vertical().show(ui, |ui| {
-            for i in (0..self.data.tasks.len()).rev() {
-                ui.horizontal(|ui| {
-                    let (done, t) = &mut self.data.tasks[i];
-                    if ui.checkbox(done, t.as_str()).changed() {
-                        self.save()
-                    }
-                    if tool(ui, Icon::Trash, "Excluir tarefa") {
-                        self.data.tasks.remove(i);
-                        self.save()
-                    }
-                });
-            }
-        });
-    }
-
     fn conversation(&mut self, ui: &mut Ui, ctx: &Context) {
         let chat = &self.data.chats[self.data.current];
         let h = (ui.available_height()
@@ -584,15 +533,41 @@ mod tests {
         use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
         use std::io::Write;
         let (w, h) = (1280usize, 720usize);
-        for (name, page) in [("chat", Page::Chat), ("voz", Page::Settings)] {
+        for (name, page) in [
+            ("chat", Page::Chat),
+            ("voz", Page::Settings),
+            ("agenda", Page::Tasks),
+            ("balao", Page::Chat),
+        ] {
             let ctx = Context::default();
             let mut app = Pet::new(&ctx, Data::default());
             app.page = page;
+            if name == "agenda" {
+                for sample in [
+                    "Crie uma tarefa de organizar arquivos",
+                    "Me lembre de ligar para Ana amanhã às nove",
+                ] {
+                    app.data
+                        .tasks
+                        .push(agenda::parse(sample, agenda::now()).unwrap().unwrap())
+                }
+            }
             app.section = 3;
             let mut pixels = vec![[0u8; 4]; w * h];
             let mut renderer = EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false);
             for _ in 0..3 {
-                let out = render(&ctx, &mut app, vec2(w as f32, h as f32), vec![]);
+                let out = if name == "balao" {
+                    app.notify("Está na hora de regar as plantas!");
+                    ctx.run_ui(
+                        RawInput {
+                            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, MINI.into())),
+                            ..Default::default()
+                        },
+                        |ui| app.mini(ui),
+                    )
+                } else {
+                    render(&ctx, &mut app, vec2(w as f32, h as f32), vec![])
+                };
                 let shapes = ctx.tessellate(out.shapes, out.pixels_per_point);
                 pixels.fill([0; 4]);
                 renderer.render(
@@ -625,6 +600,43 @@ mod tests {
             }
             f.write_all(pixels.as_flattened()).unwrap();
         }
+    }
+    #[test]
+    fn manual_agenda() {
+        let ctx = Context::default();
+        let mut app = Pet::new(&ctx, Data::default());
+        app.page = Page::Tasks;
+        let size = vec2(1280., 720.);
+        render(&ctx, &mut app, size, vec![]);
+        click(&ctx, &mut app, pos2(627., 110.));
+        click(&ctx, &mut app, pos2(485., 267.));
+        click(&ctx, &mut app, pos2(831., 111.));
+        click(&ctx, &mut app, pos2(754., 157.));
+        render(
+            &ctx,
+            &mut app,
+            size,
+            vec![egui::Event::Text("Regar plantas".into())],
+        );
+        click(&ctx, &mut app, pos2(837., 204.));
+        render(
+            &ctx,
+            &mut app,
+            size,
+            vec![egui::Event::Text("11:35".into())],
+        );
+        click(&ctx, &mut app, pos2(933., 207.));
+        let t = &app.data.tasks[0];
+        assert_eq!(t.title, "Regar plantas");
+        assert!(t.reminder);
+        assert_eq!(t.time, agenda::clock("11:35"));
+        assert!(t.due().unwrap() > agenda::now());
+        assert_eq!(Data::load().unwrap().tasks[0].title, t.title);
+        click(&ctx, &mut app, pos2(698., 319.));
+        assert!(app.data.tasks[0].done);
+        click(&ctx, &mut app, pos2(1166., 329.));
+        assert!(app.data.tasks.is_empty());
+        std::fs::remove_file(Data::path().unwrap()).unwrap();
     }
     #[test]
     fn sidebar_navigation() {

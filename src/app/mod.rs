@@ -1,4 +1,5 @@
 mod actions;
+mod agenda;
 mod audio;
 #[cfg(feature = "bench-voice")]
 pub(crate) use audio::bench::benchmark;
@@ -14,7 +15,7 @@ use std::{
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant},
 };
-pub(crate) const MINI: [f32; 2] = [288., 220.];
+pub(crate) const MINI: [f32; 2] = [454., 166.];
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Chat,
@@ -42,7 +43,8 @@ pub(crate) struct Pet {
     tx: Sender<Event>,
     rx: Receiver<Event>,
     draft: String,
-    task: String,
+    planner: ui::planner::Planner,
+    alert: Option<usize>,
     attachment: Option<PathBuf>,
     section: usize,
     search: String,
@@ -71,7 +73,8 @@ impl Pet {
             tx,
             rx,
             draft: String::new(),
-            task: String::new(),
+            planner: Default::default(),
+            alert: None,
             attachment: None,
             section: 0,
             search: String::new(),
@@ -172,6 +175,20 @@ impl Pet {
             .messages
             .last()
             .expect("mensagem recém-inserida");
+        if let Some(command) = agenda::parse(&sent.text, agenda::now()) {
+            let reply = match command {
+                Ok(item) => {
+                    let message = item.confirmation();
+                    self.planner.show_all();
+                    self.data.tasks.push(item);
+                    message
+                }
+                Err(message) => message.to_owned(),
+            };
+            self.notify(&reply);
+            self.add(id, false, reply);
+            return;
+        }
         match actions::run(&self.data, &sent.text) {
             Ok(Some(s)) => {
                 self.notify(&s);
@@ -308,6 +325,23 @@ impl Pet {
             return;
         }
         self.events(ctx);
+        self.alert = None;
+        if let Some((i, due)) = agenda::next(&self.data.tasks) {
+            let now = agenda::now();
+            if due <= now {
+                self.alert = Some(i);
+                if self.full {
+                    self.alert_panel(root, i)
+                }
+            } else {
+                ctx.request_repaint_after(
+                    (due - now)
+                        .to_std()
+                        .unwrap_or_default()
+                        .min(Duration::from_secs(30)),
+                );
+            }
+        }
         if self.full && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.expand(ctx, false)
         }

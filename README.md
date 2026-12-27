@@ -16,13 +16,32 @@ A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como
 
 Na área de trabalho, a Sara pisca e move as orelhas e a cauda. Após 15 segundos de inatividade ela se enrosca e dorme. Passe o ponteiro sobre a raposa para acordá-la. O primeiro clique também serve para gravar quando ela está dormindo.
 
+## Agenda da Sara 0.5.0
+
+![Balão da Sara](docs/balao.png)
+
+Para criar itens por voz, clique na raposa, fale e clique de novo. Você também pode escrever no chat. A Sara reconhece estes pedidos localmente, mesmo sem um provedor de conversa.
+
+- “Sara, me lembre de beber água daqui a dez minutos.”
+- “Me lembre de ligar para Ana amanhã às três e meia da tarde.”
+- “Crie uma tarefa para comprar pão amanhã.”
+- “Tarefa: organizar arquivos.”
+
+Confira a data e o horário na confirmação. Se disser apenas o horário, a Sara usa a próxima ocorrência. Um lembrete precisa de horário. Uma tarefa aceita data e horário opcionais. Os itens com horário geram um aviso.
+
+Abra **Minhas tarefas** para selecionar o dia no calendário, escrever o título, preencher o horário no formato HH:MM e clicar em **Adicionar**. O ponto sob o dia indica itens pendentes. Use **Ver todas** para incluir as tarefas sem data. O lápis edita, a caixa marca a conclusão e a lixeira exclui.
+
+Deixe a Sara aberta para receber os avisos no horário local do Windows. Ao reabrir, ela mostra avisos vencidos que ainda não foram dispensados. Dispensar o aviso mantém o item na agenda.
+
+![Calendário de tarefas e lembretes](docs/agenda.png)
+
 ## Sprites
 
 O desenho em pixel art está em [art/src/main.rs](art/src/main.rs). A [folha de sprites](assets/fox.png) tem 20 quadros de 48 × 48 pixels com fundo transparente. A versão compacta em assets/fox.idx contém a paleta RGBA e os índices dos pixels. A Sara carrega uma textura e escolhe o quadro pela posição na folha.
 
 Para redesenhar a folha e a prévia animada depois de editar a arte, execute `cargo run --manifest-path art/Cargo.toml --target-dir target/art` na raiz e recompile o aplicativo. A [prévia](assets/sara.gif) encurta a espera antes do sono.
 
-O pacote é para Windows 10 ou 11 x64 com suporte a AVX2, FMA, F16C e BMI2. O instalador 0.4.1 ocupa 166 MB e inclui o Whisper. Ele prepara o modelo Equilibrada a partir do modelo Precisa durante a instalação e confere o SHA-256. Todos os três modos ficam disponíveis offline. Reserve cerca de 285 MB para a instalação, além do download e do espaço temporário. O executável não tem assinatura digital. Confira o hash com `Get-FileHash .\Sara-Setup.exe` e compare com **Sara-Setup.sha256** na página da versão.
+O pacote é para Windows 10 ou 11 x64 com suporte a AVX2, FMA, F16C e BMI2. O instalador ocupa 166 MB e inclui o Whisper. Ele prepara o modelo Equilibrada a partir do modelo Precisa durante a instalação e confere o SHA-256. Todos os três modos ficam disponíveis offline. Reserve cerca de 285 MB para a instalação, além do download e do espaço temporário. O executável não tem assinatura digital. Confira o hash com `Get-FileHash .\Sara-Setup.exe` e compare com **Sara-Setup.sha256** na página da versão.
 
 A Sara fica em `%LOCALAPPDATA%\Programs\Sara` por padrão. Use **Alterar** para escolher outra pasta. A instalação é só para sua conta e dispensa administrador. Depois, abra a Sara pelo menu Iniciar ou pelo atalho e, se quiser, apague o instalador. A desinstalação em **Configurações → Aplicativos** mantém o histórico e as preferências.
 

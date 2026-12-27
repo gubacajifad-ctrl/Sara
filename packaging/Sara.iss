@@ -1,5 +1,5 @@
 ﻿#ifndef Version
-#define Version "0.4.1"
+#define Version "0.5.0"
 #endif
 #define ModelHash GetSHA256OfFile(SourcePath + "\..\voz\modelos\base-q8.bin")
 [Setup]

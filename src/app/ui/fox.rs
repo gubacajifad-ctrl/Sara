@@ -161,7 +161,7 @@ impl Fox {
             active || moving || r.is_pointer_button_down_on(),
             listen,
         );
-        self.draw(ui, c, 100., frame);
+        self.draw(ui, c, 136., frame);
         ui.ctx().request_repaint_after(Duration::from_millis(delay));
     }
     pub fn chat(&self, ui: &Ui, c: Pos2, listen: bool) {

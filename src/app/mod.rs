@@ -1,6 +1,7 @@
 mod actions;
 mod agenda;
 mod audio;
+mod repository;
 mod skills;
 pub(crate) mod wake;
 #[cfg(feature = "bench-voice")]
@@ -28,7 +29,7 @@ enum Page {
 enum Event {
     Research(usize, Result<String>),
     Voice(usize, Result<String>),
-    Answer(usize, Result<String>),
+    Answer(usize, Box<skills::Goal>, Result<String>),
     Models(usize, Result<Vec<String>>),
 }
 pub(crate) struct Pet {
@@ -40,6 +41,7 @@ pub(crate) struct Pet {
     mic: Option<audio::Mic>,
     pending: Option<Instant>,
     working: Option<&'static str>,
+    running: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     fetching: bool,
     notice: String,
     until: Instant,
@@ -75,6 +77,7 @@ impl Pet {
             mic: None,
             pending: None,
             working: None,
+            running: None,
             fetching: false,
             notice: String::new(),
             until: Instant::now(),
@@ -207,9 +210,68 @@ impl Pet {
             return;
         }
         self.data.current = id;
+        if let Some(name) = text.strip_prefix("/clonar ") {
+            let name = name.trim().to_owned();
+            let dest = self.data.chats[id]
+                .folder
+                .as_deref()
+                .ok_or_else(|| anyhow::anyhow!("Selecione uma pasta de projeto."))
+                .and_then(|root| {
+                    anyhow::ensure!(
+                        self.data.allowed[0] && self.data.allowed[2],
+                        "Acesso web ou à pasta bloqueado."
+                    );
+                    repository::target(root, &name)
+                });
+            let path = match dest {
+                Ok(v) => v,
+                Err(e) => {
+                    self.notify(e);
+                    return;
+                }
+            };
+            if rfd::MessageDialog::new().set_title("Sara • Clonar repositório público?")
+                .set_description(format!("Baixar https://github.com/{name} em {}? O Git criará uma pasta nova, sem checkout nem execução do projeto.",path.display()))
+                .set_buttons(rfd::MessageButtons::YesNo).show()!=rfd::MessageDialogResult::Yes{
+                self.notify("Clone cancelado.");return
+            }
+            self.data.chats[id].messages.push(Message {
+                mine: true,
+                text,
+                local: true,
+            });
+            self.working = Some("Clonando…");
+            self.job(ctx, move || {
+                Event::Research(id, repository::download(&path, &name))
+            });
+            return;
+        }
+        if text == "/esquecer-estrategias" {
+            self.data.chats[id].scores = Default::default();
+            self.save();
+            self.notify("Prioridades locais reiniciadas.");
+            return;
+        }
         let route = skills::route(&text);
-        let checks = skills::criteria(&text);
-        let skill = route.map(|(i, _)| i);
+        if text == "/encerrar" || text == "/retomar" || text.starts_with("/retomar ") {
+            if self.working.is_some() {
+                return;
+            }
+            let Some(mut goal) = self.data.chats[id].goal.take() else {
+                self.notify("Não há tarefa pausada nesta conversa.");
+                return;
+            };
+            if text == "/encerrar" {
+                self.save();
+                self.notify("Tarefa encerrada.");
+                return;
+            }
+            if let Some(extra) = text.strip_prefix("/retomar ") {
+                goal.clarify(extra)
+            }
+            self.run_goal(ctx, id, goal);
+            return;
+        }
         if let Some((i, arg)) = route {
             if i == 0 || arg.starts_with("pares ") {
                 let result = if i == 0 {
@@ -219,7 +281,7 @@ impl Pet {
                         .set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes)
                         .map(|_|None)
                 } else {
-                    skills::local(i, arg)
+                    skills::local(i, arg, &mut self.data.chats[id].scores)
                 };
                 let term = arg.to_owned();
                 self.data.chats[id].messages.push(Message {
@@ -236,6 +298,11 @@ impl Pet {
                 }
                 return;
             }
+        }
+        if self.data.chats[id].goal.is_some() {
+            self.notify("Existe uma tarefa pausada. Use /retomar, /encerrar ou abra outro chat.");
+            self.draft = text;
+            return;
         }
         self.data.adapt_to(&text);
         self.add(id, true, text);
@@ -269,41 +336,58 @@ impl Pet {
             }
             _ => {}
         }
+        self.run_goal(
+            ctx,
+            id,
+            skills::Goal::new(self.data.chats[id].messages.len() - 1),
+        );
+    }
+    fn run_goal(&mut self, ctx: &Context, id: usize, mut goal: skills::Goal) {
+        let chat = &self.data.chats[id];
+        let Some(sent) = chat
+            .messages
+            .get(goal.message)
+            .filter(|m| m.mine && !m.local)
+        else {
+            self.notify("Pedido original indisponível.");
+            return;
+        };
+        let skill = skills::route(&sent.text).map(|x| x.0);
+        if sent.text.starts_with("/persistir ") && goal.attempts == 0 {
+            goal.extended=rfd::MessageDialog::new().set_title("Sara • Execução estendida")
+                .set_description("Autorizar até 32 chamadas ao modelo por lote, por até 10 minutos entre verificações? Pode haver custo no provedor. Escolha Não para manter o limite normal de 8 chamadas.")
+                .set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes;
+        }
+        let checks = skills::criteria(&sent.text);
         let p = self.data.providers[self.data.active].connection(Some(&self.data.model));
-        let question = skill
-            .filter(|_| {
-                self.data.allowed[0] && sent.text.len() <= 200 && !sent.text.contains(['\n', '\r'])
-            })
-            .map(|_| sent.text.clone());
+        let question =
+            (self.data.allowed[0] && sent.text.len() <= 200 && !sent.text.contains(['\n', '\r']))
+                .then(|| sent.text.clone());
         let body = p.chat_body(
             &self.data.model,
             &(self.data.prompt() + &skills::prompt(skill)),
-            &self.data.chats[id].messages,
+            &chat.messages[..=goal.message],
         );
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.running = Some(stop.clone());
         self.working = Some("Pensando…");
-        self.job(ctx, move || {
-            Event::Answer(
-                id,
-                body.and_then(|bytes| {
-                    skills::solve(skill, &checks, skills::with_sources(question.as_deref(), |feedback| {
-                        if feedback.is_empty() {
-                            return p.reply(bytes.clone());
-                        }
-                        let mut request: serde_json::Value = serde_json::from_slice(&bytes)?;
-                        request["messages"]
-                            .as_array_mut()
-                            .unwrap()
-                            .push(serde_json::json!({"role":"user","content":feedback}));
-                        p.reply(serde_json::to_vec(&request)?)
-                    }, |q|{
-                        skills::allowed(true,q,||rfd::MessageDialog::new()
-                            .set_title("Sara • Consultar fontes externas?")
-                            .set_description(format!("Enviar a pergunta ao Microsoft Learn, GitHub e Stack Overflow e os resultados ao provedor {}? Recuse se houver dados privados.\n{q}",p.name))
-                            .set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes)?;
-                        skills::research(q)
-                    }))
-                }),
-            )
+        self.job(ctx,move||{
+            let stopped=||stop.load(std::sync::atomic::Ordering::Relaxed);
+            let result=body.and_then(|bytes|goal.run(skill,&checks,|_|stopped(),|feedback|{
+                if feedback.is_empty(){return p.reply(bytes.clone())}
+                let mut request:serde_json::Value=serde_json::from_slice(&bytes)?;
+                request["messages"].as_array_mut().unwrap().push(serde_json::json!({"role":"user","content":feedback}));
+                p.reply(serde_json::to_vec(&request)?)
+            },||{
+                let q=question.as_deref().ok_or_else(||anyhow::anyhow!("pesquisa desativada ou pergunta longa"))?;
+                skills::allowed(true,q,||rfd::MessageDialog::new()
+                    .set_title("Sara • Consultar fontes externas?")
+                    .set_description(format!("Enviar a pergunta ao Microsoft Learn, GitHub e Stack Overflow e os resultados ao provedor {}? Recuse se houver dados privados.\n{q}",p.name))
+                    .set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes)?;
+                anyhow::ensure!(!stopped(),"Pausa solicitada");
+                skills::research(q)
+            }));
+            Event::Answer(id,Box::new(goal),result)
         });
     }
     fn submit(&mut self, ctx: &Context) {
@@ -344,7 +428,19 @@ impl Pet {
                     self.working = None;
                     self.local_reply(id, res);
                 }
-                Event::Answer(id, res) => {
+                Event::Answer(id, goal, res) => {
+                    self.running = None;
+                    if goal.paused || (res.is_err() && goal.attempts > 0) {
+                        self.working = None;
+                        self.data.chats[id].goal = Some(*goal);
+                        self.local_reply(
+                            id,
+                            res.map_err(|e| {
+                                anyhow::anyhow!("{e} • use /retomar após corrigir o problema.")
+                            }),
+                        );
+                        continue;
+                    }
                     self.working = None;
                     match res {
                         Ok(text) => {

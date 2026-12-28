@@ -36,6 +36,10 @@ pub struct Message {
 }
 #[derive(Default, Serialize, Deserialize)]
 pub struct Chat {
+    #[serde(default)]
+    pub goal: Option<super::skills::Goal>,
+    #[serde(default)]
+    pub scores: super::skills::Scores,
     pub messages: Vec<Message>,
     pub folder: Option<PathBuf>,
 }

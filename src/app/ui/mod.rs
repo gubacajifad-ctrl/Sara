@@ -357,6 +357,21 @@ impl Pet {
                         self.attachment = None
                     }
                 }
+                if let Some(stop) = &self.running {
+                    if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        ui.label("Pausando após a chamada atual…");
+                    } else if ui.button("Pausar tarefa").clicked() {
+                        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                } else if self.data.chats[self.data.current].goal.is_some() {
+                    ui.horizontal(|ui| {
+                        for (label, cmd) in [("Retomar", "/retomar"), ("Encerrar", "/encerrar")] {
+                            if ui.button(label).clicked() {
+                                self.send(ui.ctx(), self.data.current, cmd.into())
+                            }
+                        }
+                    });
+                }
                 let ready = self.mic.is_none() && self.working.is_none();
                 let enter = ready
                     && ui.memory(|m| m.has_focus(Id::new("draft")))

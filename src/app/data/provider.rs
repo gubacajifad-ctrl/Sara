@@ -144,7 +144,11 @@ impl Provider {
             role: "system",
             content: prompt,
         });
-        for m in messages.iter().skip(messages.len().saturating_sub(32)) {
+        for m in messages
+            .iter()
+            .skip(messages.len().saturating_sub(32))
+            .filter(|m| !m.local)
+        {
             list.push(Entry {
                 role: if m.mine { "user" } else { "assistant" },
                 content: &m.text,

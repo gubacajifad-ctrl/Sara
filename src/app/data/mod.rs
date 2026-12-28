@@ -29,6 +29,8 @@ mod provider;
 pub use provider::{Provider, chat_model};
 #[derive(Default, Serialize, Deserialize, Clone)]
 pub struct Message {
+    #[serde(default)]
+    pub local: bool,
     pub mine: bool,
     pub text: String,
 }

@@ -723,6 +723,7 @@ mod tests {
                     app.data.chats[0].messages.clear();
                     if filled {
                         app.data.chats[0].messages.push(Message {
+                            local: false,
                             mine: true,
                             text: "Teste de mensagem".into(),
                         });

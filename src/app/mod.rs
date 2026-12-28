@@ -1,6 +1,7 @@
 mod actions;
 mod agenda;
 mod audio;
+mod skills;
 pub(crate) mod wake;
 #[cfg(feature = "bench-voice")]
 pub(crate) use audio::bench::benchmark;
@@ -25,6 +26,7 @@ enum Page {
     Settings,
 }
 enum Event {
+    Research(usize, Result<String>),
     Voice(usize, Result<String>),
     Answer(usize, Result<String>),
     Models(usize, Result<Vec<String>>),
@@ -176,7 +178,22 @@ impl Pet {
         }
     }
     fn add(&mut self, id: usize, mine: bool, text: String) {
-        self.data.chats[id].messages.push(Message { mine, text });
+        self.data.chats[id].messages.push(Message {
+            mine,
+            text,
+            local: false,
+        });
+        self.scroll = true;
+        self.save();
+    }
+    fn local_reply(&mut self, id: usize, r: Result<String>) {
+        let text = r.unwrap_or_else(|e| e.to_string());
+        self.notify(&text);
+        self.data.chats[id].messages.push(Message {
+            mine: false,
+            text,
+            local: true,
+        });
         self.scroll = true;
         self.save();
     }
@@ -190,6 +207,36 @@ impl Pet {
             return;
         }
         self.data.current = id;
+        let route = skills::route(&text);
+        let checks = skills::criteria(&text);
+        let skill = route.map(|(i, _)| i);
+        if let Some((i, arg)) = route {
+            if i == 0 || arg.starts_with("pares ") {
+                let result = if i == 0 {
+                    skills::allowed(self.data.allowed[0],arg,||rfd::MessageDialog::new()
+                        .set_title("Sara • Pesquisa pública")
+                        .set_description(format!("Enviar o termo abaixo ao Microsoft Learn, GitHub e Stack Overflow? Confira se não contém dados privados.\n{arg}"))
+                        .set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes)
+                        .map(|_|None)
+                } else {
+                    skills::local(i, arg)
+                };
+                let term = arg.to_owned();
+                self.data.chats[id].messages.push(Message {
+                    mine: true,
+                    text,
+                    local: true,
+                });
+                match result {
+                    Ok(None) => {
+                        self.working = Some("Pesquisando…");
+                        self.job(ctx, move || Event::Research(id, skills::research(&term)));
+                    }
+                    other => self.local_reply(id, other.map(|v| v.unwrap_or_default())),
+                }
+                return;
+            }
+        }
         self.data.adapt_to(&text);
         self.add(id, true, text);
         let sent = self.data.chats[id]
@@ -223,14 +270,40 @@ impl Pet {
             _ => {}
         }
         let p = self.data.providers[self.data.active].connection(Some(&self.data.model));
+        let question = skill
+            .filter(|_| {
+                self.data.allowed[0] && sent.text.len() <= 200 && !sent.text.contains(['\n', '\r'])
+            })
+            .map(|_| sent.text.clone());
         let body = p.chat_body(
             &self.data.model,
-            &self.data.prompt(),
+            &(self.data.prompt() + &skills::prompt(skill)),
             &self.data.chats[id].messages,
         );
         self.working = Some("Pensando…");
         self.job(ctx, move || {
-            Event::Answer(id, body.and_then(|bytes| p.reply(bytes)))
+            Event::Answer(
+                id,
+                body.and_then(|bytes| {
+                    skills::solve(skill, &checks, skills::with_sources(question.as_deref(), |feedback| {
+                        if feedback.is_empty() {
+                            return p.reply(bytes.clone());
+                        }
+                        let mut request: serde_json::Value = serde_json::from_slice(&bytes)?;
+                        request["messages"]
+                            .as_array_mut()
+                            .unwrap()
+                            .push(serde_json::json!({"role":"user","content":feedback}));
+                        p.reply(serde_json::to_vec(&request)?)
+                    }, |q|{
+                        skills::allowed(true,q,||rfd::MessageDialog::new()
+                            .set_title("Sara • Consultar fontes externas?")
+                            .set_description(format!("Enviar a pergunta ao Microsoft Learn, GitHub e Stack Overflow e os resultados ao provedor {}? Recuse se houver dados privados.\n{q}",p.name))
+                            .set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes)?;
+                        skills::research(q)
+                    }))
+                }),
+            )
         });
     }
     fn submit(&mut self, ctx: &Context) {
@@ -266,6 +339,10 @@ impl Pet {
                         Ok(text) => self.send(ctx, id, text),
                         Err(e) => self.notify(e),
                     }
+                }
+                Event::Research(id, res) => {
+                    self.working = None;
+                    self.local_reply(id, res);
                 }
                 Event::Answer(id, res) => {
                     self.working = None;

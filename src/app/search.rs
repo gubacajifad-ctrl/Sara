@@ -371,7 +371,10 @@ mod tests {
             match find(q, wiki, true) {
                 Ok(text)
                     if text.contains("https://")
-                        && super::super::commands::fold(preview(&text)).contains(term)
+                        && super::super::commands::fold(
+                            &text.lines().skip(1).take(2).collect::<Vec<_>>().join(" "),
+                        )
+                        .contains(term)
                         && (term != "python"
                             || text
                                 .lines()

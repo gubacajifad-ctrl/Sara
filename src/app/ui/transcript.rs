@@ -80,7 +80,12 @@ pub(super) fn reply(ui: &mut Ui, text: &str) {
         let mut lang = None;
         let mut buf = String::new();
         for line in text.lines() {
-            if let Some(tag) = line.trim_start().strip_prefix("```") {
+            if text.starts_with(crate::app::search::HEADER)
+                && line.starts_with("https://")
+                && let Some(host) = crate::app::search::host(line)
+            {
+                ui.hyperlink_to(format!("↗ {host}"), line);
+            } else if let Some(tag) = line.trim_start().strip_prefix("```") {
                 if let Some(name) = lang.take() {
                     block(ui, name, &buf);
                     buf.clear();

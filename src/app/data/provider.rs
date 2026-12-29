@@ -145,6 +145,9 @@ impl Provider {
             content: prompt,
         });
         for m in messages.iter().skip(messages.len().saturating_sub(32)) {
+            if !m.mine && m.text.starts_with(super::super::search::HEADER) {
+                continue;
+            }
             list.push(Entry {
                 role: if m.mine { "user" } else { "assistant" },
                 content: &m.text,

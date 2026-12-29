@@ -1,6 +1,6 @@
 [package]
 name = "sara"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 
 [features]
@@ -8,6 +8,7 @@ bench-voice = []
 portable = ["dep:sha2"]
 
 [dependencies]
+roxmltree="0.21"
 sha2 = { version="0.10", optional=true }
 egui = "0.34"
 egui-winit = { version="0.34", default-features=false, features=["clipboard","links"] }
@@ -26,3 +27,6 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock", "s
 debug=0
 [profile.release]
 opt-level=2
+strip="symbols"
+lto="thin"
+codegen-units=8

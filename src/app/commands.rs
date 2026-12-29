@@ -5,7 +5,7 @@ use super::{
 };
 use chrono::NaiveDateTime;
 
-fn fold(s: &str) -> String {
+pub(super) fn fold(s: &str) -> String {
     s.to_lowercase()
         .replace(['ã', 'â', 'á', 'à'], "a")
         .replace(['é', 'ê'], "e")

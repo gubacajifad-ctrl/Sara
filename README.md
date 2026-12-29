@@ -12,21 +12,27 @@ A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como
 
 1. Abra **Sara-Setup.exe** na pasta de downloads do navegador. Se usa a versão portátil, feche-a antes. Confira a pasta de instalação e clique em **Instalar**. A opção de criar um atalho na Área de Trabalho vem marcada.
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
-3. Pressione **Esc** para voltar à raposa. Clique com o botão direito para gravar e aguarde a pausa ou clique novamente para enviar.
+3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Fox na versão 1.0.0
+## Fox na versão 1.1.0
 
 - Dois cliques com o botão direito abrem os gorros e o galho. Escolha um canto e arraste a Fox até lá.
-- Clique na cabeça para fazer cafuné ou no corpo para iniciar uma soneca. Ao despertar ou sair do galho, a Fox se espreguiça.
+- Clique com o direito na cabeça para fazer cafuné ou no corpo para iniciar uma soneca. Ao despertar ou sair do galho, a Fox se espreguiça.
 - Em **Configurações → Raposa**, ajuste o tempo de inatividade antes da soneca entre 10 e 3600 segundos. O padrão é 60 segundos.
 - O painel **Dia a dia** reúne foco, notas, hábitos e resumo. A agenda e os temporizadores usam o relógio local.
 - O seletor de modelos inclui pesquisa, recentes e nível de detalhe das respostas. Os ícones usam [Font Awesome Free](assets/Font-Awesome-LICENSE.txt).
+
+## Pesquisa na conversa
+
+Use a lupa ou diga “Fox, pesquise pão de queijo”, “notícias sobre tecnologia” ou “pesquise na Wikipédia Machado de Assis”. Perguntas como “Qual a cotação do dólar hoje?” também acionam a busca. A Fox exibe até quatro fontes clicáveis e trechos ou horários, sem exigir chave de IA.
+
+Em **Configurações → Computador**, selecione **Aprovar por mim** para pesquisar automaticamente mantendo a confirmação de abertura de pastas. A opção **Solicitar aprovação** pergunta antes de cada consulta. A pesquisa usa Bing RSS para leitura pessoal não comercial, Google Notícias para manchetes e Wikipédia para consultas enciclopédicas ou como alternativa quando permitida. Só os termos da busca são enviados a esses serviços. Não inclua dados confidenciais. A disponibilidade e a atualidade dependem das fontes.
 
 ## Agenda da Sara
 
 ![Balão da Sara](docs/balao.png)
 
-Para criar itens por voz, clique com o botão direito na raposa, fale e aguarde a pausa. Você também pode escrever no chat. A Sara reconhece estes pedidos localmente, mesmo sem um provedor de conversa.
+Para criar itens por voz, clique com o botão esquerdo na raposa, fale e aguarde a pausa. Você também pode escrever no chat. A Sara reconhece estes pedidos localmente, mesmo sem um provedor de conversa.
 
 - “Sara, me lembre de beber água daqui a dez minutos.”
 - “Me lembre de ligar para Ana amanhã às três e meia da tarde.”

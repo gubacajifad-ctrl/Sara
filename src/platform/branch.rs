@@ -137,7 +137,6 @@ impl Branch {
                 if (pos.x - dest.x).abs() <= px(106.) && (pos.y - dest.y).abs() <= px(93.) {
                     w.set_outer_position(dest);
                     pet.perched = true;
-                    w.request_redraw();
                 }
                 pet.dropped();
                 w.request_redraw();

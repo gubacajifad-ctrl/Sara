@@ -247,37 +247,48 @@ impl Pet {
                     self.wake_on_drop = self.perched || self.fox.sleeping();
                     self.fox.reset();
                     self.perched = false;
-                    self.right_at = None;
+                    self.pending_click = None;
                     ctx.send_viewport_cmd(ViewportCommand::StartDrag)
-                } else if r.double_clicked() {
-                    self.expand(ctx, true)
-                } else if r.secondary_clicked() {
-                    if self.right_at.take().is_some() {
-                        self.wardrobe = true;
-                        ctx.request_repaint();
-                    } else {
-                        self.right_at = Some(Instant::now() + Duration::from_millis(420));
-                    }
-                } else if r.clicked()
-                    && !self.perched
-                    && let Some(pos) = r.interact_pointer_pos()
-                {
-                    if self.fox.sleeping() {
-                        self.fox.wake(&self.data.animation);
-                    } else {
-                        let act = self
-                            .fox
-                            .interaction(pos - c - self.fox.offset, ctx.pixels_per_point())
-                            .unwrap_or(Act::Sleep);
-                        if self.data.animation.enabled(act) {
-                            self.fox.react(act);
+                } else if r.clicked() || r.secondary_clicked() {
+                    let right = r.secondary_clicked();
+                    let now = Instant::now();
+                    if self
+                        .pending_click
+                        .take()
+                        .is_some_and(|(at, act)| now <= at && act.is_some() == right)
+                    {
+                        if right {
+                            self.wardrobe = true;
+                            ctx.request_repaint();
+                        } else {
+                            self.expand(ctx, true);
                         }
+                    } else {
+                        let act = if right {
+                            Some(
+                                self.fox
+                                    .interaction(
+                                        r.interact_pointer_pos().unwrap_or(c) - c - self.fox.offset,
+                                        ctx.pixels_per_point(),
+                                    )
+                                    .unwrap_or(Act::Sleep),
+                            )
+                        } else {
+                            None
+                        };
+                        self.pending_click = Some((now + Duration::from_millis(360), act));
                     }
                 }
-                if let Some(at) = self.right_at {
+                if let Some((at, act)) = self.pending_click {
                     if Instant::now() >= at {
-                        self.right_at = None;
-                        self.record(ctx);
+                        self.pending_click = None;
+                        match act {
+                            None => self.record(ctx),
+                            Some(_) if self.perched => {}
+                            Some(_) if self.fox.sleeping() => self.fox.wake(&self.data.animation),
+                            Some(a) if self.data.animation.enabled(a) => self.fox.react(a),
+                            _ => {}
+                        }
                     } else {
                         ctx.request_repaint_after(at.saturating_duration_since(Instant::now()));
                     }
@@ -702,6 +713,19 @@ impl Pet {
                         self.data.chats[id].attachment = rfd::FileDialog::new()
                             .add_filter("Texto", &["txt", "md", "rs", "json", "csv", "toml"])
                             .pick_file();
+                    }
+                    if ui.available_width() > 360.
+                        && tool(
+                            ui,
+                            Icon::Search,
+                            "Pesquisar na internet • use também “pesquise…”",
+                        )
+                    {
+                        let draft = &mut self.data.chats[id].draft;
+                        if !draft.to_lowercase().starts_with("pesquise ") {
+                            draft.insert_str(0, "Pesquise ");
+                        }
+                        ctx.memory_mut(|m| m.request_focus(Id::new(("draft", id))));
                     }
                     let small = ui.available_width() < 595.;
                     self.model_picker(ui, small);

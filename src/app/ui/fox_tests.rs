@@ -68,9 +68,9 @@ fn render_every_activity() {
 
 fn real_events_and_controls() {
     for (point, act, button) in [
-        (pos2(339., 84.), Some(Act::Pet), PointerButton::Primary),
-        (pos2(380., 106.), Some(Act::Sleep), PointerButton::Primary),
-        (pos2(339., 84.), None, PointerButton::Secondary),
+        (pos2(339., 84.), Some(Act::Pet), PointerButton::Secondary),
+        (pos2(380., 106.), Some(Act::Sleep), PointerButton::Secondary),
+        (pos2(339., 84.), None, PointerButton::Primary),
     ] {
         use crate::app::{Pet, data::Data};
         let ctx = Context::default();
@@ -103,10 +103,11 @@ fn real_events_and_controls() {
                 );
             }
             if n == 0 {
-                assert_eq!(app.fox.motion.current, act)
+                assert_eq!(app.pending_click.unwrap().1, act);
+                assert!(app.mic.is_none())
             } else {
                 if button == PointerButton::Secondary {
-                    assert!(app.wardrobe && app.right_at.is_none() && app.mic.is_none());
+                    assert!(app.wardrobe && app.pending_click.is_none() && app.mic.is_none());
                     render(&mut app, vec![]);
                 } else {
                     assert!(app.full)
@@ -228,4 +229,29 @@ fn custom_nap_and_wake() {
     p.disabled.insert(Act::Stretch);
     m.wake(320000, &p);
     assert_eq!(m.current, None);
+}
+
+#[test]
+fn atlas_roundtrip() {
+    for frame in [0].into_iter().chain(8..=16).chain(20..=48) {
+        assert!(atlas_slot(frame) < ROWS * 5);
+        assert_eq!(atlas_frame(atlas_slot(frame)), frame);
+    }
+}
+#[test]
+fn right_click_gestures() {
+    let ctx = Context::default();
+    let mut app = crate::app::Pet::new(&ctx, Default::default());
+    for a in [Act::Pet, Act::Sleep] {
+        app.pending_click = Some((Instant::now(), Some(a)));
+        let _ = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(414., 166.))),
+                ..Default::default()
+            },
+            |ui| app.mini(ui),
+        );
+        assert_eq!(app.fox.motion.current, Some(a));
+        assert!(app.mic.is_none());
+    }
 }

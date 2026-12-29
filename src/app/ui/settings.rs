@@ -398,7 +398,7 @@ impl Pet {
             &mut p.frequency,
             &["Desativada", "Discreta", "Natural", "Animada"],
         );
-        ui.colored_label(DIM,"Cabeça para cafuné • Corpo para dormir • Duplo direito para acessórios • Botão direito para voz • Clique duplo para abrir");
+        ui.colored_label(DIM,"Esquerdo para voz • Duplo esquerdo para abrir • Direito na cabeça para cafuné ou no corpo para dormir • Duplo direito para acessórios");
         ui.horizontal(|ui| {
             ui.label("Dormir após");
             ui.add(
@@ -492,6 +492,10 @@ impl Pet {
                 description(ui, desc);
             }
         });
+        description(
+            ui,
+            "Em Aprovar por mim, a Fox pesquisa sem abrir o navegador. Apenas a consulta vai ao Bing RSS, Google Notícias ou Wikipédia. Desative uma ação abaixo para bloqueá-la.",
+        );
         heading(ui, "Ações permitidas");
         tile().show(ui, |ui| {
             ui.set_min_width(ui.available_width());

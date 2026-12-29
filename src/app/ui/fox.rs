@@ -3,7 +3,22 @@ use egui::*;
 use std::time::{Duration, Instant};
 const SIDE: usize = 48;
 const WIDTH: usize = SIDE * 5;
-const ROWS: usize = 10;
+// Slots 1–7 and 17–19 are legacy artwork, never drawn in the app.
+const ROWS: usize = 8;
+fn atlas_frame(slot: usize) -> usize {
+    match slot {
+        0 => 0,
+        1..=9 => slot + 7,
+        _ => slot + 10,
+    }
+}
+fn atlas_slot(frame: usize) -> usize {
+    match frame {
+        8..=16 => frame - 7,
+        20..=48 => frame - 10,
+        _ => 0,
+    }
+}
 const BASE: &[u8; 68 + WIDTH * SIDE * 4] = include_bytes!("../../../assets/fox.idx");
 const EXTRA: &[u8; 29 * SIDE * SIDE] = include_bytes!("../../../assets/expressions.idx");
 
@@ -128,7 +143,12 @@ impl Fox {
         let pixels = (0..WIDTH * SIDE * ROWS)
             .map(|i| {
                 let (x, y) = (i % WIDTH, i / WIDTH);
-                let [r, g, b, a] = dressed(hat, y / SIDE * 5 + x / SIDE, x % SIDE, y % SIDE);
+                let [r, g, b, a] = dressed(
+                    hat,
+                    atlas_frame(y / SIDE * 5 + x / SIDE),
+                    x % SIDE,
+                    y % SIDE,
+                );
                 Color32::from_rgba_premultiplied(r, g, b, a)
             })
             .collect();
@@ -171,6 +191,7 @@ impl Fox {
         let ppp = ui.ctx().pixels_per_point();
         let scale = (size * ppp / SIDE as f32).round().max(1.);
         let side = (SIDE as f32 * scale / ppp).min(size);
+        let index = atlas_slot(index);
         let origin = pos2((index % 5) as f32 / 5., (index / 5) as f32 / ROWS as f32);
         let mut uv = Rect::from_min_size(origin, vec2(0.2, 1. / ROWS as f32));
         if flip {

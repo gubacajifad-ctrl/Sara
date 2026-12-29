@@ -6,6 +6,7 @@ mod context;
 mod daily;
 #[cfg(test)]
 mod daily_tests;
+mod search;
 pub(crate) mod wake;
 #[cfg(feature = "bench-voice")]
 pub(crate) use audio::bench::benchmark;
@@ -47,7 +48,7 @@ pub(crate) struct Pet {
     pub(crate) wardrobe: bool,
     pub(crate) perched: bool,
     wake_on_drop: bool,
-    right_at: Option<Instant>,
+    pending_click: Option<(Instant, Option<Act>)>,
     mic: Option<audio::Mic>,
     fetching: bool,
     notice: String,
@@ -98,7 +99,7 @@ impl Pet {
             wardrobe: false,
             perched: false,
             wake_on_drop: false,
-            right_at: None,
+            pending_click: None,
             mic: None,
             fetching: false,
             notice: String::new(),
@@ -186,7 +187,7 @@ impl Pet {
         self.popup = None;
         self.full = full;
         self.wardrobe = false;
-        self.right_at = None;
+        self.pending_click = None;
         if !full {
             self.save();
         }
@@ -252,6 +253,35 @@ impl Pet {
             return;
         }
         self.data.current = id;
+        match actions::run(&self.data, &text) {
+            Ok(None) => {}
+            action => {
+                self.add(id, true, text);
+                match action {
+                    Ok(Some(actions::Action::Search { wiki, query })) => {
+                        let allow_wiki = self.data.allowed[1];
+                        self.data.chats[id].working = Some("Pesquisando…");
+                        self.job(ctx, move || {
+                            Event::Answer(
+                                id,
+                                Ok(search::find(&query, wiki, allow_wiki)
+                                    .unwrap_or_else(|e| format!("Não consegui pesquisar. {e}"))),
+                            )
+                        });
+                    }
+                    other => {
+                        let reply = match other {
+                            Ok(Some(actions::Action::Reply(s))) => s,
+                            Err(e) => e.to_string(),
+                            _ => return,
+                        };
+                        self.notify(&reply);
+                        self.add(id, false, reply);
+                    }
+                }
+                return;
+            }
+        }
         self.data.adapt_to(&text);
         let local = commands::run(&mut self.data, &text, agenda::now());
         self.add(id, true, text);
@@ -294,18 +324,6 @@ impl Pet {
             };
             self.add(id, false, reply);
             return;
-        }
-        match actions::run(&self.data, &sent.text) {
-            Ok(Some(s)) => {
-                self.notify(&s);
-                self.add(id, false, s);
-                return;
-            }
-            Err(e) => {
-                self.notify(e);
-                return;
-            }
-            _ => {}
         }
         let p = self.data.providers[self.data.active].connection(Some(&self.data.model));
         let body = p.chat_body(
@@ -472,7 +490,7 @@ impl Pet {
                                 if self.full {
                                     self.notice.clear()
                                 } else {
-                                    self.notify(&text)
+                                    self.notify(search::preview(&text))
                                 }
                             }
                             self.add(id, false, text)
@@ -679,4 +697,38 @@ fn popup_memory() {
     });
     crate::platform::run(data).unwrap();
     let _ = std::fs::remove_file(Data::path().unwrap());
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "busca ao vivo com o mesmo caminho do áudio transcrito"]
+fn web_from_voice() {
+    let ctx = Context::default();
+    let mut pet = Pet::new(
+        &ctx,
+        Data {
+            approval: 1,
+            ..Default::default()
+        },
+    );
+    pet.tx
+        .send(Event::Voice(
+            0,
+            Ok("Fox, pesquise na Wikipédia Machado de Assis".into()),
+        ))
+        .unwrap();
+    pet.events(&ctx);
+    assert_eq!(pet.data.chats[0].working, Some("Pesquisando…"));
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while pet.data.chats[0].working.is_some() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+        pet.events(&ctx);
+    }
+    let msgs = &pet.data.chats[0].messages;
+    assert_eq!(msgs.len(), 2);
+    assert!(
+        msgs[1].text.contains("https://pt.wikipedia.org/"),
+        "{}",
+        msgs[1].text
+    );
 }

@@ -22,10 +22,13 @@ pub(crate) struct Planner {
     dated: bool,
     reminder: bool,
     repeat: Repeat,
+    until: Option<NaiveDate>,
     title: String,
     time: String,
     edit: Option<usize>,
     error: String,
+    extra: daily::Details,
+    list_filter: String,
 }
 impl Default for Planner {
     fn default() -> Self {
@@ -35,10 +38,13 @@ impl Default for Planner {
             dated: false,
             reminder: false,
             repeat: Repeat::Once,
+            until: None,
             title: String::new(),
             time: String::new(),
             edit: None,
             error: String::new(),
+            extra: Default::default(),
+            list_filter: String::new(),
         }
     }
 }
@@ -174,7 +180,17 @@ impl Planner {
                 return Err("Escolha uma data e um horário futuros.");
             }
         }
+        let until = if repeat == Repeat::Daily {
+            self.until
+        } else {
+            None
+        };
+        if until.is_some_and(|end| date > end) {
+            return Err("A data está depois do fim da repetição.");
+        }
         Ok(Task {
+            extra: self.extra.clone(),
+            until,
             title: title.to_owned(),
             day: (self.dated || self.reminder || time.is_some()).then_some(date),
             repeat,
@@ -207,6 +223,23 @@ impl Pet {
         card(CARD, 18, 16).show(ui, |ui| {
             ui.set_width(ui.available_width().min(360.));
             self.planner.calendar(ui, &self.data.tasks);
+            ui.separator();
+            ui.label("Lista e prioridade");
+            ui.add(
+                TextEdit::singleline(&mut self.planner.extra.list)
+                    .hint_text("Nome da lista")
+                    .desired_width(f32::INFINITY),
+            );
+            ui.horizontal_wrapped(|ui| {
+                for (i, label) in ["Baixa", "Média", "Alta"].iter().enumerate() {
+                    ui.selectable_value(&mut self.planner.extra.priority, i as u8, *label);
+                }
+            });
+            ui.add(
+                TextEdit::singleline(&mut self.planner.list_filter)
+                    .hint_text("Filtrar por lista")
+                    .desired_width(f32::INFINITY),
+            );
         });
     }
     fn list(&mut self, ui: &mut Ui) {
@@ -216,8 +249,27 @@ impl Pet {
             ui.set_width(ui.available_width());
             let a = &mut self.planner;
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut a.reminder, false, "Tarefa");
-                ui.selectable_value(&mut a.reminder, true, "Lembrete");
+                if ui.selectable_label(!a.reminder, "Tarefa").clicked() {
+                    a.reminder = false;
+                    a.extra.kind = daily::Kind::Regular;
+                }
+                if ui
+                    .selectable_label(
+                        a.reminder && a.extra.kind != daily::Kind::Appointment,
+                        "Lembrete",
+                    )
+                    .clicked()
+                {
+                    a.reminder = true;
+                    a.extra.kind = daily::Kind::Regular;
+                }
+                if ui
+                    .selectable_label(a.extra.kind == daily::Kind::Appointment, "Compromisso")
+                    .clicked()
+                {
+                    a.extra.kind = daily::Kind::Appointment;
+                    a.reminder = true;
+                }
                 if tool(
                     ui,
                     if self.mic.is_some() {
@@ -292,6 +344,8 @@ impl Pet {
                                 self.data.tasks.push(item)
                             }
                             a.repeat = Repeat::Once;
+                            a.until = None;
+                            a.extra = Default::default();
                             a.title.clear();
                             a.time.clear();
                             a.error.clear();
@@ -302,6 +356,11 @@ impl Pet {
                 }
             });
             if a.reminder {
+                if a.repeat == Repeat::Daily
+                    && let Some(end) = a.until
+                {
+                    ui.colored_label(MUTED, format!("Até {}", end.format("%d/%m/%Y")));
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.colored_label(MUTED, "Repetir");
                     for kind in [Repeat::Once, Repeat::Daily, Repeat::Weekly] {
@@ -344,12 +403,24 @@ impl Pet {
             .tasks
             .iter()
             .enumerate()
+            .filter(|(_, t)| {
+                !t.extra.kind.countdown()
+                    && t.extra
+                        .list
+                        .to_lowercase()
+                        .contains(&a.list_filter.to_lowercase())
+            })
             .filter(|(_, t)| !a.filter || t.occurs(a.day))
             .map(|(i, _)| i)
             .collect();
         ids.sort_by_key(|&i| {
             let t = &self.data.tasks[i];
-            (t.done, t.day.unwrap_or(NaiveDate::MAX), t.time)
+            (
+                t.done,
+                std::cmp::Reverse(t.extra.priority),
+                t.day.unwrap_or(NaiveDate::MAX),
+                t.time,
+            )
         });
         if ids.is_empty() {
             ui.colored_label(MUTED, "Nenhum item por aqui.");
@@ -376,7 +447,24 @@ impl Pet {
                             } else {
                                 label
                             });
-                            let kind = if t.reminder { "Lembrete" } else { "Tarefa" };
+                            let kind = if t.extra.kind != daily::Kind::Regular {
+                                t.extra.kind.label()
+                            } else if t.reminder {
+                                "Lembrete"
+                            } else {
+                                "Tarefa"
+                            };
+                            if !t.extra.list.is_empty() || t.extra.priority > 0 {
+                                ui.colored_label(
+                                    MUTED,
+                                    format!(
+                                        "{}  {}",
+                                        t.extra.list,
+                                        ["Baixa", "Média", "Alta"]
+                                            [usize::from(t.extra.priority.min(2))]
+                                    ),
+                                );
+                            }
                             let ink = if t.done { MUTED } else { PEACH };
                             ui.label(
                                 RichText::new(format!("{kind} • {}", t.when()))
@@ -387,6 +475,7 @@ impl Pet {
                         if tool(ui, Icon::Compose, "Editar") {
                             self.planner = Planner {
                                 title: t.title.clone(),
+                                extra: t.extra.clone(),
                                 day: t.day.unwrap_or_else(|| now().date()),
                                 time: t
                                     .time
@@ -395,6 +484,7 @@ impl Pet {
                                 dated: t.day.is_some(),
                                 reminder: t.reminder,
                                 repeat: t.repeat,
+                                until: t.until,
                                 edit: Some(i),
                                 ..Default::default()
                             }

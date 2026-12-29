@@ -1,53 +1,33 @@
 use super::*;
-const INK: Color32 = Color32::from_rgb(45, 16, 32);
-const RUST: Color32 = Color32::from_rgb(206, 62, 14);
-const LIGHT: Color32 = Color32::from_rgb(255, 130, 21);
-const PAPER: Color32 = Color32::from_rgb(255, 237, 194);
-
+const INK: Color32 = Color32::from_gray(242);
 fn shell(p: &Painter, r: Rect) {
-    for (i, color) in [(0., INK), (2.3, RUST), (4., LIGHT), (6.5, PAPER)] {
-        let s = r.shrink(i);
-        let (x, y, a, b) = (s.left(), s.top(), s.right(), s.bottom());
-        let m = s.center().y;
-        let k = 24. - i * 0.5;
-        p.add(Shape::convex_polygon(
-            vec![
-                pos2(x, m - 4.),
-                pos2(x + k, y + 3.),
-                pos2(x + k + 6., y),
-                pos2(a - k - 5., y),
-                pos2(a - k, y + 3.),
-                pos2(a, m - 4.),
-                pos2(a, m + 5.),
-                pos2(a - k, b - 3.),
-                pos2(a - k - 5., b),
-                pos2(x + k + 6., b),
-                pos2(x + k, b - 3.),
-                pos2(x, m + 4.),
-            ],
-            color,
-            Stroke::NONE,
-        ));
-        p.add(Shape::convex_polygon(
-            vec![
-                pos2(a - 12., m - 4.),
-                pos2(a + 16. - i, m + 15. - i * 0.4),
-                pos2(a - 21., m + 23. - i),
-            ],
-            color,
-            Stroke::NONE,
-        ));
-    }
+    p.rect(
+        r,
+        18,
+        CARD,
+        Stroke::new(1_f32, Color32::from_gray(68)),
+        StrokeKind::Inside,
+    );
+    let tip = r.right_center();
+    p.add(Shape::convex_polygon(
+        vec![
+            tip - vec2(2., 8.),
+            tip + vec2(13., 6.),
+            tip + vec2(-2., 10.),
+        ],
+        CARD,
+        Stroke::NONE,
+    ));
 }
 impl Pet {
     fn acknowledge(&mut self, i: usize) {
-        self.data.tasks[i].dismiss(agenda::now());
+        self.data.acknowledge_task(i, agenda::now());
         self.alert = None;
         self.save()
     }
     pub(crate) fn alert_panel(&mut self, root: &mut Ui, i: usize) {
         Panel::top("due")
-            .frame(card(PEACH, 0, 10))
+            .frame(card(CARD, 0, 10))
             .show_inside(root, |ui| {
                 ui.horizontal(|ui| {
                     if ui.button("Entendi").clicked() {
@@ -101,7 +81,7 @@ impl Pet {
                 Align2::CENTER_CENTER,
                 "Clique para dispensar",
                 FontId::proportional(13.),
-                Color32::from_rgb(133, 48, 23),
+                PEACH,
             );
             if hit.clicked() {
                 self.acknowledge(i)

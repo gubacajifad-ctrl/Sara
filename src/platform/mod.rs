@@ -1,3 +1,4 @@
+mod branch;
 mod surface;
 use crate::app::{MINI, Pet, data::Data};
 use anyhow::Result;
@@ -14,6 +15,7 @@ use winit::{
 };
 
 struct Desktop {
+    branch: branch::Branch,
     ctx: Context,
     app: Pet,
     window: Option<Window>,
@@ -21,6 +23,7 @@ struct Desktop {
     renderer: EguiSoftwareRender,
     surface: Option<Surface>,
     next: Option<Instant>,
+    cursor_check: Instant,
     error: Option<anyhow::Error>,
 }
 impl Desktop {
@@ -60,6 +63,13 @@ impl Desktop {
         if let Some(view) = out.viewport_output.remove(&ViewportId::ROOT) {
             self.next = Instant::now().checked_add(view.repaint_delay);
             let changed = !view.commands.is_empty();
+            if view
+                .commands
+                .iter()
+                .any(|c| matches!(c, egui::ViewportCommand::StartDrag))
+            {
+                self.branch.drag = true;
+            }
             egui_winit::process_viewport_commands(
                 &self.ctx,
                 &mut info,
@@ -120,10 +130,19 @@ impl ApplicationHandler<()> for Desktop {
             w.request_redraw()
         }
     }
-    fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(w) = &self.window else { return };
+        if id != w.id() {
+            return;
+        }
         match event {
-            WindowEvent::CloseRequested | WindowEvent::Destroyed => events.exit(),
+            WindowEvent::CloseRequested => {
+                if let Err(e) = self.app.save_session() {
+                    eprintln!("Falha ao salvar a sessão: {e}");
+                }
+                events.exit()
+            }
+            WindowEvent::Destroyed => events.exit(),
             WindowEvent::RedrawRequested => {
                 if let Err(e) = self.redraw() {
                     self.error = Some(e);
@@ -151,7 +170,42 @@ impl ApplicationHandler<()> for Desktop {
                 w.request_redraw()
             }
         }
-        events.set_control_flow(self.next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        let mut next = self.next;
+        if let Some(w) = &self.window {
+            if let Err(err) = self.branch.sync(events, w, &mut self.app) {
+                eprintln!("Galho: {err}");
+            }
+            if self.branch.drag {
+                let poll = Instant::now() + std::time::Duration::from_millis(50);
+                next = Some(next.map_or(poll, |t| t.min(poll)));
+            }
+        }
+        if self.app.tracking() {
+            let now = Instant::now();
+            if now >= self.cursor_check {
+                self.cursor_check = now + std::time::Duration::from_millis(85);
+                if let Some(window) = &self.window
+                    && let Ok(origin) = window.outer_position()
+                {
+                    let mut pt = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+                    // SAFETY: GetCursorPos receives writable storage for one POINT.
+                    if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt) }
+                        != 0
+                    {
+                        let scale = window.scale_factor() as f32;
+                        let dx = (pt.x - origin.x - window.inner_size().width as i32) as f32
+                            / scale
+                            + 74.;
+                        let dy = (pt.y - origin.y) as f32 / scale - 83.;
+                        if self.app.gaze(dx, dy) {
+                            window.request_redraw();
+                        }
+                    }
+                }
+            }
+            next = Some(next.map_or(self.cursor_check, |t| t.min(self.cursor_check)));
+        }
+        events.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }
 pub fn run(data: Data) -> Result<()> {
@@ -181,6 +235,7 @@ pub fn run(data: Data) -> Result<()> {
         Some(2048),
     );
     let mut desktop = Desktop {
+        branch: Default::default(),
         app: Pet::new(&ctx, data),
         ctx,
         input,
@@ -188,6 +243,7 @@ pub fn run(data: Data) -> Result<()> {
         renderer: EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false),
         surface: None,
         next: None,
+        cursor_check: Instant::now(),
         error: None,
     };
     #[cfg(test)]

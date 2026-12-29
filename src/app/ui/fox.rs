@@ -1,214 +1,247 @@
+use super::motion::{Act, GazeTarget, Motion, Pose, Preferences};
 use egui::*;
 use std::time::{Duration, Instant};
-
 const SIDE: usize = 48;
 const WIDTH: usize = SIDE * 5;
-const ATLAS: &[u8; 68 + WIDTH * SIDE * 4] = include_bytes!("../../../assets/fox.idx");
-const SLEEP_AFTER: u64 = 15_000;
-const AWAKE: &[(usize, u64)] = &[
-    (0, 920),
-    (1, 260),
-    (2, 330),
-    (1, 230),
-    (0, 550),
-    (4, 65),
-    (5, 85),
-    (4, 60),
-    (0, 880),
-    (6, 120),
-    (0, 380),
-    (3, 300),
-    (0, 980),
-];
-const ASLEEP: &[(usize, u64)] = &[(13, 750), (14, 830), (15, 870), (16, 720)];
-const LISTEN: &[(usize, u64)] = &[(17, 220), (18, 220), (0, 180), (3, 160)];
+const ROWS: usize = 10;
+const BASE: &[u8; 68 + WIDTH * SIDE * 4] = include_bytes!("../../../assets/fox.idx");
+const EXTRA: &[u8; 29 * SIDE * SIDE] = include_bytes!("../../../assets/expressions.idx");
 
-fn rgba(i: usize) -> [u8; 4] {
-    let offset = ATLAS[68 + i] as usize * 4;
-    ATLAS[offset..offset + 4].try_into().unwrap()
+fn pixel(frame: usize, x: usize, y: usize) -> [u8; 4] {
+    let index = match frame {
+        0..20 => BASE[68 + (frame / 5 * SIDE + y) * WIDTH + frame % 5 * SIDE + x],
+        20..49 => EXTRA[((frame - 20) * SIDE + y) * SIDE + x],
+        _ => 0,
+    };
+    let i = usize::from(index) * 4;
+    BASE[i..i + 4].try_into().unwrap()
 }
-
+// Head anchors in sprite pixels, before mirroring and DPI scaling.
+fn dressed(hat: u8, f: usize, x: usize, y: usize) -> [u8; 4] {
+    let base = pixel(f, x, y);
+    if !(1..=2).contains(&hat) || f > 48 {
+        return base;
+    }
+    let (cx, cy) = match f {
+        29..=36 => (16, 3 + [0, 1, 0, -1][(f - 29) % 4]),
+        37 => (16, 4),
+        48 => (24, 3),
+        38..=42 => {
+            let n = f as i32 - 37;
+            (17 - n / 3, 4 + 2 * n)
+        }
+        43..=47 => (19, 2 + [0, 1, 2, 1, 0][f - 43]),
+        8..=12 => {
+            let q = f as i32 - 7;
+            (19 - q / 3, 2 + 2 * q)
+        }
+        13..=16 => (17, 14 + i32::from(f == 14)),
+        _ => (19, 2),
+    };
+    let dx = x as i32 - cx;
+    let dy = y as i32 - cy + 2;
+    let red = hat == 1;
+    let pattern = if red {
+        [
+            ".......www.......",
+            "......wwwww......",
+            ".......www.......",
+            "......hhrrd......",
+            ".....hhrrrrd.....",
+            "....hhrrrrrdd....",
+            "...hhrrrrrrrdd...",
+            "..hhrrrrrrrrrdd..",
+            ".hrrrrrrrrrrrddd.",
+            ".rrrrrrrrrrrrddd.",
+            "wwwwwwwwwwwwwwwww",
+            "wsssssssssssssssw",
+            ".sssssssssssssss.",
+            ".###############.",
+        ]
+    } else {
+        [
+            ".................",
+            ".................",
+            ".....hhhhhhh.....",
+            "....hhrrrrrrd....",
+            "...hhrrrrrrrdd...",
+            "..hhrrrrrrrrrdd..",
+            ".hrwwrrwwrrwwrdd.",
+            ".hrwwrrwwrrwwrdd.",
+            ".hrrrrrrrrrrrrdd.",
+            "hhhhhhhhhhhhhhhhh",
+            "hrhrhrhrhrhrhrhrd",
+            "hrhrhrhrhrhrhrhrd",
+            ".ddddddddddddddd.",
+            ".###############.",
+        ]
+    };
+    match pattern
+        .get(dy as usize)
+        .and_then(|row| row.as_bytes().get((dx + 8) as usize))
+    {
+        Some(b'w') => [255, 249, 222, 255],
+        Some(b's') => [245, 213, 177, 255],
+        Some(b'#') => [60, 29, 42, 255],
+        Some(b'h') => {
+            if red {
+                [255, 105, 96, 255]
+            } else {
+                [118, 219, 221, 255]
+            }
+        }
+        Some(b'r') => {
+            if red {
+                [209, 47, 64, 255]
+            } else {
+                [34, 144, 165, 255]
+            }
+        }
+        Some(b'd') => {
+            if red {
+                [147, 32, 61, 255]
+            } else {
+                [28, 78, 116, 255]
+            }
+        }
+        _ => base,
+    }
+}
 pub(crate) fn window_icon() -> Option<winit::window::Icon> {
     let pixels = (0..SIDE * SIDE)
-        .flat_map(|i| rgba(i / SIDE * WIDTH + i % SIDE))
+        .flat_map(|i| pixel(0, i % SIDE, i / SIDE))
         .collect();
-    winit::window::Icon::from_rgba(pixels, SIDE as u32, SIDE as u32).ok()
+    winit::window::Icon::from_rgba(pixels, 48, 48).ok()
 }
-
-fn cycle(sequence: &[(usize, u64)], ms: u64) -> (usize, u64) {
-    let mut offset = ms % sequence.iter().map(|f| f.1).sum::<u64>();
-    for &(frame, duration) in sequence {
-        if offset < duration {
-            return (frame, duration - offset);
-        }
-        offset -= duration;
-    }
-    unreachable!()
-}
-
-struct Motion {
-    last_active: u64,
-    depth: u64,
-    changed: u64,
-    sleeping: bool,
-    bounce_until: u64,
-}
-impl Motion {
-    fn new() -> Self {
-        Self {
-            last_active: 0,
-            depth: 0,
-            changed: 0,
-            sleeping: false,
-            bounce_until: 0,
-        }
-    }
-    fn sample(&mut self, now: u64, active: bool, listen: bool) -> (usize, u64) {
-        if active || listen {
-            self.last_active = now;
-        }
-        let idle = now.saturating_sub(self.last_active);
-        let sleep = idle >= SLEEP_AFTER;
-        if sleep != self.sleeping {
-            self.sleeping = sleep;
-            if sleep {
-                self.depth = 1;
-            }
-            self.changed = now;
-        }
-        let step = if sleep { 115 } else { 65 };
-        let elapsed = now.saturating_sub(self.changed);
-        if sleep && self.depth < 6 && elapsed >= step {
-            self.depth = (self.depth + elapsed / step).min(6);
-            self.changed = now;
-        } else if !sleep && self.depth > 0 && elapsed >= step {
-            self.depth = self.depth.saturating_sub(elapsed / step);
-            self.changed = now;
-            if self.depth == 0 {
-                self.bounce_until = now + 300;
-            }
-        }
-        if sleep && self.depth == 6 {
-            return cycle(ASLEEP, now - self.changed);
-        }
-        if self.depth > 0 {
-            return (
-                7 + self.depth as usize,
-                (self.changed + step).saturating_sub(now).max(1),
-            );
-        }
-        if listen {
-            return cycle(LISTEN, now);
-        }
-        if now < self.bounce_until {
-            let left = self.bounce_until - now;
-            return if left > 110 {
-                (7, left - 110)
-            } else {
-                (19, left)
-            };
-        }
-        let (frame, delay) = cycle(AWAKE, now);
-        (frame, delay.min(SLEEP_AFTER - idle))
-    }
-}
-
 pub(crate) struct Fox {
     sheet: TextureHandle,
+    hat: u8,
     start: Instant,
     motion: Motion,
-    hovering: bool,
+    pub gaze: GazeTarget,
+    flip: bool,
+    pub offset: Vec2,
+    preview: Option<(Act, Instant)>,
 }
 impl Fox {
-    pub fn new(ctx: &Context) -> Self {
-        let pixels = (0..WIDTH * SIDE * 4)
+    fn texture(ctx: &Context, hat: u8) -> TextureHandle {
+        let pixels = (0..WIDTH * SIDE * ROWS)
             .map(|i| {
-                let [r, g, b, a] = rgba(i);
+                let (x, y) = (i % WIDTH, i / WIDTH);
+                let [r, g, b, a] = dressed(hat, y / SIDE * 5 + x / SIDE, x % SIDE, y % SIDE);
                 Color32::from_rgba_premultiplied(r, g, b, a)
             })
             .collect();
-        let image = ColorImage::new([WIDTH, SIDE * 4], pixels);
-        Self {
-            sheet: ctx.load_texture("Sara • raposa", image, TextureOptions::NEAREST),
-            start: Instant::now(),
-            motion: Motion::new(),
-            hovering: false,
+        let image = ColorImage::new([WIDTH, SIDE * ROWS], pixels);
+        ctx.load_texture("Sara • sprites", image, TextureOptions::NEAREST)
+    }
+    pub fn dress(&mut self, ctx: &Context, hat: u8) {
+        if self.hat != hat {
+            self.sheet = Self::texture(ctx, hat);
+            self.hat = hat;
         }
     }
-    pub fn wake(&mut self) {
-        self.motion.last_active = self.start.elapsed().as_millis() as u64;
+    pub fn new(ctx: &Context) -> Self {
+        Self {
+            sheet: Self::texture(ctx, 0),
+            hat: 0,
+            start: Instant::now(),
+            motion: Motion::new(),
+            gaze: Default::default(),
+            flip: false,
+            offset: Vec2::ZERO,
+            preview: None,
+        }
     }
-    pub fn draw(&self, ui: &Ui, center: Pos2, size: f32, index: usize) {
+    fn now(&self) -> u64 {
+        self.start.elapsed().as_millis() as u64
+    }
+    pub fn reset(&mut self) {
+        self.motion.reset(self.now());
+        self.offset = Vec2::ZERO;
+        self.flip = false;
+    }
+    pub fn wake(&mut self, p: &Preferences) {
+        self.motion.wake(self.now(), p);
+    }
+    pub fn react(&mut self, a: Act) {
+        self.motion.start(a, self.now());
+    }
+    fn sprite(&self, ui: &Ui, center: Pos2, size: f32, index: usize, flip: bool) {
         let ppp = ui.ctx().pixels_per_point();
         let scale = (size * ppp / SIDE as f32).round().max(1.);
-        let side = SIDE as f32 * scale / ppp;
-        let offset = pos2((index % 5) as f32 / 5., (index / 5) as f32 / 4.);
-        let rect = Rect::from_center_size(center, Vec2::splat(side));
+        let side = (SIDE as f32 * scale / ppp).min(size);
+        let origin = pos2((index % 5) as f32 / 5., (index / 5) as f32 / ROWS as f32);
+        let mut uv = Rect::from_min_size(origin, vec2(0.2, 1. / ROWS as f32));
+        if flip {
+            std::mem::swap(&mut uv.min.x, &mut uv.max.x);
+        }
         ui.painter().image(
             self.sheet.id(),
-            rect,
-            Rect::from_min_size(offset, vec2(0.2, 0.25)),
+            Rect::from_center_size(center, Vec2::splat(side)),
+            uv,
             Color32::WHITE,
         );
     }
-    pub fn mini(&mut self, ui: &Ui, c: Pos2, r: &Response, active: bool, listen: bool) {
-        let hovered = r.hovered();
-        let moving = hovered && (!self.hovering || ui.input(|i| i.pointer.delta() != Vec2::ZERO));
-        self.hovering = hovered;
-        let now = self.start.elapsed().as_millis() as u64;
-        let (frame, delay) = self.motion.sample(
-            now,
-            active || moving || r.is_pointer_button_down_on(),
-            listen,
-        );
-        self.draw(ui, c, 136., frame);
-        ui.ctx().request_repaint_after(Duration::from_millis(delay));
+    pub fn draw(&self, ui: &Ui, c: Pos2, size: f32, index: usize) {
+        self.sprite(ui, c, size, index, false);
     }
-    pub fn chat(&self, ui: &Ui, c: Pos2, listen: bool) {
-        let frame = if listen {
-            cycle(LISTEN, self.start.elapsed().as_millis() as u64).0
+    pub fn paint(&self, ui: &Ui, c: Pos2, size: f32, pose: Pose) {
+        let scale = size / 136.;
+        self.sprite(ui, c + pose.offset * scale, size, pose.frame, pose.flip);
+    }
+    pub fn interaction(&self, delta: Vec2, ppp: f32) -> Option<Act> {
+        let side = (48. * (136. * ppp / 48.).round().max(1.) / ppp).min(136.);
+        let pos = delta * (48. / side) + Vec2::splat(24.);
+        let x = if self.flip { 48. - pos.x } else { pos.x };
+        if (3.0..34.0).contains(&x) && pos.y < 30. && (x < 31. || pos.y < 25.) {
+            Some(Act::Pet)
         } else {
-            0
-        };
-        self.draw(ui, c, 100., frame);
+            None
+        }
+    }
+    pub fn nap(&mut self, ui: &Ui, c: Pos2, p: &Preferences) {
+        let pose = self.motion.perch(self.now(), p);
+        self.offset = Vec2::ZERO;
+        self.flip = false;
+        self.paint(ui, c, 136., pose);
+        ui.ctx()
+            .request_repaint_after(Duration::from_millis(pose.delay.max(30)));
+    }
+    pub fn sleeping(&self) -> bool {
+        self.motion.current == Some(Act::Sleep)
+    }
+    pub fn mini(&mut self, ui: &mut Ui, c: Pos2, p: &Preferences, busy: bool, quiet: bool) {
+        let pose = self
+            .motion
+            .sample(self.now(), p, busy, quiet, self.gaze.frame());
+        self.offset = pose.offset;
+        self.flip = pose.flip;
+        self.paint(ui, c, 136., pose);
+        ui.ctx()
+            .request_repaint_after(Duration::from_millis(pose.delay.max(30)));
+    }
+    pub fn preview(&mut self, a: Act) {
+        self.preview = Some((a, Instant::now()));
+    }
+    pub fn show_preview(&mut self, ui: &mut Ui) {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 138.), Sense::hover());
+        let center = rect.center() + vec2(20., 0.);
+        if let Some((a, start)) = self.preview {
+            let elapsed = start.elapsed().as_millis() as u64;
+            if elapsed < a.length() {
+                let pose = a.pose(elapsed);
+                self.paint(ui, center, 104., pose);
+                ui.ctx()
+                    .request_repaint_after(Duration::from_millis(pose.delay.max(75)));
+                return;
+            }
+            self.preview = None;
+        }
+        self.draw(ui, center, 104., 0);
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn sleep_wake_and_interrupt() {
-        let mut m = Motion::new();
-        assert_eq!(m.sample(0, false, false).0, 0);
-        for n in 0..6 {
-            assert_eq!(
-                m.sample(SLEEP_AFTER + n * 115, false, false).0,
-                8 + n as usize
-            );
-        }
-        assert_eq!(m.sample(17_000, false, false).0, 14);
-        m.sample(17_001, true, false);
-        assert_eq!(m.sample(17_066, false, false).0, 12);
-        assert_eq!(m.sample(17_391, false, false).0, 7);
-        assert_eq!(m.sample(33_000, false, false).0, 8);
-        m.sample(33_010, false, true);
-        assert!(matches!(m.sample(33_075, false, true).0, 0 | 3 | 17 | 18));
-    }
-    #[test]
-    fn frames_are_bounded() {
-        for k in 0..20 {
-            let mut count = 0;
-            for y in 0..SIDE {
-                for x in 0..SIDE {
-                    let c = rgba((k / 5 * SIDE + y) * WIDTH + k % 5 * SIDE + x);
-                    if c[3] > 0 {
-                        count += 1;
-                        assert!(x > 0 && x < SIDE - 1, "frame {k}, {x} {y}");
-                    }
-                }
-            }
-            assert!(count > 480);
-        }
-    }
-}
+#[path = "fox_tests.rs"]
+mod tests;

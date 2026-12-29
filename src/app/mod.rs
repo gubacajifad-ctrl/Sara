@@ -1,12 +1,17 @@
 mod actions;
 mod agenda;
 mod audio;
+mod commands;
+mod context;
+mod daily;
+#[cfg(test)]
+mod daily_tests;
 pub(crate) mod wake;
 #[cfg(feature = "bench-voice")]
 pub(crate) use audio::bench::benchmark;
 pub(crate) mod data;
-use ui::fox;
 pub(crate) use ui::fox::window_icon;
+use ui::{fox, motion::Act};
 mod ui;
 use anyhow::Result;
 use data::{Chat, Data, Message};
@@ -22,9 +27,12 @@ enum Page {
     Chat,
     History,
     Tasks,
+    Daily,
     Settings,
 }
 enum Event {
+    Downloads(context::Downloads, Option<String>),
+    Weather(String, Result<daily::Forecast>),
     Voice(usize, Result<String>),
     Answer(usize, Result<String>),
     Models(usize, Result<Vec<String>>),
@@ -33,22 +41,28 @@ pub(crate) struct Pet {
     data: Data,
     page: Page,
     full: bool,
+    exit_requested: bool,
     sidebar: bool,
     fox: fox::Fox,
+    pub(crate) wardrobe: bool,
+    pub(crate) perched: bool,
+    wake_on_drop: bool,
+    right_at: Option<Instant>,
     mic: Option<audio::Mic>,
-    pending: Option<Instant>,
-    working: Option<&'static str>,
     fetching: bool,
     notice: String,
     until: Instant,
     tx: Sender<Event>,
     rx: Receiver<Event>,
-    draft: String,
+    history_search: String,
+    reveal_tab: bool,
     planner: ui::planner::Planner,
+    dashboard: ui::dashboard::Dashboard,
+    monitor: context::Monitor,
     alert: Option<usize>,
     alarm: wake::Alarm,
     popup: Option<Instant>,
-    attachment: Option<PathBuf>,
+
     section: usize,
     search: String,
     devices: Vec<String>,
@@ -58,7 +72,17 @@ pub(crate) struct Pet {
     scroll: bool,
 }
 impl Pet {
-    pub(crate) fn new(ctx: &Context, data: Data) -> Self {
+    pub(crate) fn new(ctx: &Context, mut data: Data) -> Self {
+        if data.chats.is_empty() {
+            data.chats.push(Chat::default());
+        }
+        data.current = data.current.min(data.chats.len() - 1);
+        let mut seen = std::collections::HashSet::new();
+        data.tabs
+            .retain(|&id| id < data.chats.len() && seen.insert(id));
+        if !data.tabs.contains(&data.current) {
+            data.tabs.push(data.current);
+        }
         ui::style(ctx);
         let (tx, rx) = mpsc::channel();
         let popup = std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--alert"));
@@ -68,22 +92,28 @@ impl Pet {
             data,
             page: Page::Chat,
             full: false,
-            sidebar: true,
+            exit_requested: false,
+            sidebar: false,
             fox: fox::Fox::new(ctx),
+            wardrobe: false,
+            perched: false,
+            wake_on_drop: false,
+            right_at: None,
             mic: None,
-            pending: None,
-            working: None,
             fetching: false,
             notice: String::new(),
             until: Instant::now(),
             tx,
             rx,
-            draft: String::new(),
+            history_search: String::new(),
+            reveal_tab: true,
             planner: Default::default(),
+            dashboard: Default::default(),
+            monitor: Default::default(),
             alert: None,
             alarm,
             popup: popup.then(Instant::now),
-            attachment: None,
+
             section: 0,
             search: String::new(),
             devices: Vec::new(),
@@ -94,10 +124,35 @@ impl Pet {
         }
     }
     pub(crate) fn finished(&self) -> bool {
-        self.popup.is_some_and(|since| {
-            since.elapsed() >= Duration::from_secs(90)
-                || agenda::next(&self.data.tasks).is_none_or(|(_, d)| d > agenda::now())
-        })
+        self.exit_requested
+            || self.popup.is_some_and(|since| {
+                since.elapsed() >= Duration::from_secs(90)
+                    || agenda::next(&self.data.tasks).is_none_or(|(_, d)| d > agenda::now())
+            })
+    }
+    pub(crate) fn dropped(&mut self) {
+        if !self.perched && self.wake_on_drop {
+            self.fox.wake(&self.data.animation);
+        }
+        self.wake_on_drop = false;
+    }
+    pub(crate) fn corner(&self) -> u8 {
+        if self.full {
+            0
+        } else {
+            self.data.animation.corner
+        }
+    }
+    pub(crate) fn tracking(&self) -> bool {
+        !self.full
+            && !self.fox.sleeping()
+            && !self.perched
+            && !self.wardrobe
+            && self.data.animation.enabled(Act::Gaze)
+            && !self.data.daily.companion
+    }
+    pub(crate) fn gaze(&mut self, x: f32, y: f32) -> bool {
+        self.fox.gaze.update(x + 13., y + 10.)
     }
     fn notify(&mut self, s: impl ToString) {
         self.notice = s.to_string();
@@ -106,7 +161,7 @@ impl Pet {
     fn status(&self) -> &str {
         if self.mic.is_some() {
             "Ouvindo…"
-        } else if let Some(s) = self.working {
+        } else if let Some(s) = self.data.chats[self.data.current].working {
             s
         } else if Instant::now() < self.until {
             &self.notice
@@ -114,8 +169,11 @@ impl Pet {
             ""
         }
     }
+    pub(crate) fn save_session(&self) -> anyhow::Result<()> {
+        self.data.save()
+    }
     fn save(&mut self) {
-        if let Err(e) = self.data.save() {
+        if let Err(e) = self.save_session() {
             self.notify(format!("Erro ao salvar • {e}"))
         } else {
             self.alarm.sync(&self.data.tasks);
@@ -125,10 +183,14 @@ impl Pet {
         }
     }
     fn expand(&mut self, ctx: &Context, full: bool) {
-        self.pending = None;
         self.popup = None;
         self.full = full;
-        self.fox.wake();
+        self.wardrobe = false;
+        self.right_at = None;
+        if !full {
+            self.save();
+        }
+        self.fox.reset();
         if full {
             self.position = ctx.input(|i| i.viewport().outer_rect.map(|r| r.min));
             self.page = Page::Chat;
@@ -157,11 +219,11 @@ impl Pet {
     }
     fn record(&mut self, ctx: &Context) {
         self.popup = None;
-        if self.working.is_some() {
+        if self.data.chats[self.data.current].working.is_some() {
             return;
         }
         if let Some(mic) = self.mic.take() {
-            self.working = Some("Transcrevendo…");
+            self.data.chats[self.data.current].working = Some("Transcrevendo…");
             let id = self.data.current;
             let samples = mic.finish();
             let voice = self.data.voice.clone();
@@ -177,7 +239,7 @@ impl Pet {
     }
     fn add(&mut self, id: usize, mine: bool, text: String) {
         self.data.chats[id].messages.push(Message { mine, text });
-        self.scroll = true;
+        self.scroll |= id == self.data.current;
         self.save();
     }
     fn send(&mut self, ctx: &Context, id: usize, mut text: String) {
@@ -191,22 +253,45 @@ impl Pet {
         }
         self.data.current = id;
         self.data.adapt_to(&text);
+        let local = commands::run(&mut self.data, &text, agenda::now());
         self.add(id, true, text);
+        if let Some(reply) = local {
+            if reply.starts_with("Hoje •") {
+                self.request_weather(ctx, Some(id));
+            }
+            self.notify(&reply);
+            self.until = Instant::now() + Duration::from_secs(5);
+            self.add(id, false, reply);
+            return;
+        }
         let sent = self.data.chats[id]
             .messages
             .last()
             .expect("mensagem recém-inserida");
         if let Some(command) = agenda::parse(&sent.text, agenda::now()) {
             let reply = match command {
-                Ok(item) => {
+                Ok(mut item) => {
+                    if !item.reminder {
+                        item.extra.list = self.data.daily.prefs.task_list.clone();
+                    }
                     let message = item.confirmation();
                     self.planner.show_all();
+                    if !self.full {
+                        self.notify(if item.reminder {
+                            "Lembrete criado!"
+                        } else {
+                            "Tarefa criada!"
+                        });
+                        self.until = Instant::now() + Duration::from_secs(5);
+                    }
                     self.data.tasks.push(item);
                     message
                 }
-                Err(message) => message.to_owned(),
+                Err(message) => {
+                    self.notify(message);
+                    message.to_owned()
+                }
             };
-            self.notify(&reply);
             self.add(id, false, reply);
             return;
         }
@@ -228,14 +313,15 @@ impl Pet {
             &self.data.prompt(),
             &self.data.chats[id].messages,
         );
-        self.working = Some("Pensando…");
+        self.data.chats[self.data.current].working = Some("Pensando…");
         self.job(ctx, move || {
             Event::Answer(id, body.and_then(|bytes| p.reply(bytes)))
         });
     }
     fn submit(&mut self, ctx: &Context) {
-        let mut text = std::mem::take(&mut self.draft);
-        if let Some(path) = &self.attachment {
+        let chat = &mut self.data.chats[self.data.current];
+        let mut text = std::mem::take(&mut chat.draft);
+        if let Some(path) = &chat.attachment {
             use std::io::Read;
             let contents = std::fs::File::open(path).and_then(|f| {
                 let mut value = String::new();
@@ -248,37 +334,152 @@ impl Pet {
                     path.file_name().unwrap_or_default().to_string_lossy()
                 )),
                 _ => {
-                    self.draft = text;
+                    chat.draft = text;
                     self.notify("Selecione um arquivo de texto UTF-8 de até 64 KB.");
                     return;
                 }
             }
         }
-        self.attachment = None;
+        chat.attachment = None;
         self.send(ctx, self.data.current, text);
+    }
+    fn request_weather(&mut self, ctx: &Context, reply: Option<usize>) {
+        let city = self.data.daily.prefs.city.clone();
+        if city.trim().is_empty() || self.data.daily.weather(agenda::now()).is_some() {
+            return;
+        }
+        if self.monitor.loading {
+            if reply.is_some() {
+                self.monitor.reply = reply;
+            }
+            return;
+        }
+        if self.monitor.retry.is_some_and(|t| t > Instant::now()) {
+            return;
+        }
+        self.monitor.reply = reply;
+        self.monitor.loading = true;
+        self.monitor.retry = Some(Instant::now() + Duration::from_secs(600));
+        self.job(ctx, move || {
+            Event::Weather(city.clone(), context::forecast(&city))
+        });
+    }
+    fn check_context(&mut self, ctx: &Context) {
+        let at = Instant::now();
+        let p = &self.data.daily.prefs;
+        if !p.breaks {
+            self.monitor.rest = None;
+        }
+        if !p.downloads {
+            self.monitor.downloads = None;
+        }
+        if !p.battery && !p.breaks && !p.downloads && !p.morning {
+            return;
+        }
+        if let Some(next) = self.monitor.next
+            && next > at
+        {
+            ctx.request_repaint_after(next - at);
+            return;
+        }
+        let delay = Duration::from_secs(if p.downloads { 8 } else { 30 });
+        self.monitor.next = Some(at + delay);
+        ctx.request_repaint_after(delay);
+        if p.downloads && !self.monitor.scanning {
+            self.monitor.scanning = true;
+            let mut files = self.monitor.downloads.take().unwrap_or_default();
+            self.job(ctx, move || {
+                let notice = files.scan();
+                Event::Downloads(files, notice)
+            });
+        }
+        let messages = self.monitor.check(p, at);
+        if self.data.daily.companion || p.quiet || self.alert.is_some() || !self.status().is_empty()
+        {
+            return;
+        }
+        let now = agenda::now();
+        if p.morning
+            && self.data.daily.last_summary != Some(now.date())
+            && agenda::clock(&p.morning_time).is_some_and(|t| t <= now.time())
+        {
+            self.data.daily.last_summary = Some(now.date());
+            let id = self.data.current;
+            let summary = self.data.summary(now);
+            self.notify(&summary);
+            self.add(id, false, summary);
+            self.request_weather(ctx, Some(id));
+        } else if !messages.is_empty() {
+            self.notify(messages.join(" • "));
+        }
     }
     fn events(&mut self, ctx: &Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
+                Event::Downloads(files, notice) => {
+                    self.monitor.scanning = false;
+                    let prefs = &self.data.daily.prefs;
+                    if prefs.downloads {
+                        self.monitor.downloads = Some(files);
+                        if !prefs.quiet
+                            && !self.data.daily.companion
+                            && self.alert.is_none()
+                            && self.status().is_empty()
+                            && let Some(text) = notice
+                        {
+                            self.notify(text);
+                        }
+                    }
+                }
+                Event::Weather(city, result) => {
+                    self.monitor.loading = false;
+                    if self.data.daily.prefs.city != city {
+                        self.monitor.reply = None;
+                        continue;
+                    }
+                    let message = match result {
+                        Ok(f) => {
+                            let msg = f.text.clone();
+                            self.data.daily.weather = Some(f);
+                            self.monitor.status.clear();
+                            self.save();
+                            msg
+                        }
+                        Err(_) => {
+                            self.monitor.status =
+                                "Previsão indisponível. Confira a cidade e a conexão.".into();
+                            self.monitor.status.clone()
+                        }
+                    };
+                    if let Some(id) = self.monitor.reply.take() {
+                        self.add(id, false, message);
+                    }
+                }
                 Event::Voice(id, res) => {
-                    self.working = None;
+                    self.data.chats[id].working = None;
                     match res {
                         Ok(text) => self.send(ctx, id, text),
-                        Err(e) => self.notify(e),
+                        Err(e) => {
+                            self.notify(e);
+                        }
                     }
                 }
                 Event::Answer(id, res) => {
-                    self.working = None;
+                    self.data.chats[id].working = None;
                     match res {
                         Ok(text) => {
-                            if !self.full {
-                                self.notify(&text)
-                            } else {
-                                self.notice.clear()
+                            if self.data.current == id {
+                                if self.full {
+                                    self.notice.clear()
+                                } else {
+                                    self.notify(&text)
+                                }
                             }
                             self.add(id, false, text)
                         }
-                        Err(e) => self.notify(e),
+                        Err(e) => {
+                            self.notify(e);
+                        }
                     }
                 }
                 Event::Models(i, res) => {
@@ -293,45 +494,76 @@ impl Pet {
                             p.models = models;
                             self.notify("Modelos encontrados. Selecione os desejados.");
                         }
-                        Err(e) => self.notify(e),
+                        Err(e) => {
+                            self.notify(e);
+                        }
                     }
                 }
             }
         }
-        if self.pending.is_some_and(|t| Instant::now() >= t) {
-            self.pending = None;
-            self.record(ctx)
-        }
-        if self
-            .mic
-            .as_ref()
-            .is_some_and(|m| m.failed() || m.start.elapsed().as_secs() >= 120)
-        {
+        if self.mic.as_ref().is_some_and(|m| {
+            m.failed()
+                || m.start.elapsed().as_secs() >= 120
+                || m.finished_speaking(self.data.voice.sensitivity)
+        }) {
             self.record(ctx)
         }
     }
+    fn can_switch(&self) -> bool {
+        self.mic.is_none()
+            && !matches!(
+                self.data.chats[self.data.current].working,
+                Some("Transcrevendo…")
+            )
+    }
     fn chat(&mut self, id: usize) {
+        if !self.can_switch() {
+            return;
+        }
+        if !self.data.tabs.contains(&id) {
+            self.data.tabs.push(id);
+        }
         self.data.current = id;
         self.page = Page::Chat;
         self.scroll = true;
-        self.draft.clear();
-        self.attachment = None;
+        self.reveal_tab = true;
         self.save()
     }
     fn new_chat(&mut self, folder: Option<PathBuf>) {
-        if let Some(id) = self
+        if !self.can_switch() {
+            return;
+        }
+        let id = self
             .data
             .chats
             .iter()
-            .position(|c| c.folder == folder && c.messages.is_empty())
-        {
-            self.chat(id)
-        } else {
-            self.data.chats.push(Chat {
-                folder,
-                ..Default::default()
+            .enumerate()
+            .position(|(id, c)| {
+                !self.data.tabs.contains(&id)
+                    && c.messages.is_empty()
+                    && c.draft.is_empty()
+                    && c.folder == folder
+            })
+            .unwrap_or_else(|| {
+                self.data.chats.push(Chat {
+                    folder,
+                    ..Default::default()
+                });
+                self.data.chats.len() - 1
             });
-            self.chat(self.data.chats.len() - 1)
+        self.chat(id);
+    }
+    fn close_tab(&mut self, pos: usize) {
+        if !self.can_switch() {
+            return;
+        }
+        let id = self.data.tabs.remove(pos);
+        if self.data.tabs.is_empty() {
+            self.new_chat(None);
+        } else if id == self.data.current {
+            self.chat(self.data.tabs[pos.min(self.data.tabs.len() - 1)]);
+        } else {
+            self.save();
         }
     }
 }
@@ -340,12 +572,14 @@ impl Pet {
         let ctx = &root.ctx().clone();
         #[cfg(feature = "bench-voice")]
         if audio::bench::running() {
-            self.working = Some("Transcrevendo…");
+            self.data.chats[self.data.current].working = Some("Transcrevendo…");
             root.disable();
             self.mini(root);
             return;
         }
+        self.fox.dress(ctx, self.data.animation.hat);
         self.events(ctx);
+        self.check_context(ctx);
         let previous = self.alert.take();
         if !self.data.tasks.is_empty() {
             let now = agenda::now();
@@ -362,6 +596,17 @@ impl Pet {
             }
             if let Some(i) = agenda::latest(&self.data.tasks, now) {
                 self.alert = Some(i);
+                let kind = self.data.tasks[i].extra.kind;
+                if previous != self.alert && !self.full {
+                    self.notice.clear();
+                }
+                if previous != self.alert
+                    && self.data.daily.prefs.chime
+                    && !cfg!(test)
+                    && (kind == daily::Kind::Alarm || kind.countdown())
+                {
+                    context::chime();
+                }
                 if self.popup.is_some() && previous != self.alert {
                     self.popup = Some(Instant::now())
                 }
@@ -370,18 +615,29 @@ impl Pet {
                 }
             }
         }
-        if self.full && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if self.full
+            && ctx.input(|i| i.key_pressed(Key::Escape))
+            && !ctx.data(|d| {
+                d.get_temp::<String>(Id::new("picker-active"))
+                    .is_some_and(|s| !s.is_empty())
+            })
+        {
             self.expand(ctx, false)
         }
         if self.full {
+            if matches!(self.page, Page::Tasks | Page::History) && !self.status().is_empty() {
+                Panel::bottom("activity")
+                    .frame(Frame::NONE.fill(Color32::from_gray(32)).inner_margin(8))
+                    .show_inside(root, |ui| {
+                        ui.add(Label::new(self.status()).truncate())
+                            .on_hover_text(self.status());
+                    });
+            }
             self.desktop(root)
         } else {
             self.mini(root)
         }
         // Wake on interaction, background results and explicit deadlines only.
-        if let Some(deadline) = self.pending {
-            ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
-        }
         if self.mic.is_some() {
             let interval = if self.full
                 && self.page == Page::Chat

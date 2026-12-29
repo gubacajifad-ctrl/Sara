@@ -5,7 +5,21 @@ const TILE: Color32 = Color32::from_gray(36);
 const EDGE: Color32 = Color32::from_gray(52);
 const DIM: Color32 = Color32::from_gray(175);
 const GREEN: Color32 = Color32::from_rgb(103, 211, 146);
-const PAGES: [(usize, Icon, &str, &str, &str); 5] = [
+const PAGES: [(usize, Icon, &str, &str, &str); 7] = [
+    (
+        6,
+        Icon::Paw,
+        "Raposa",
+        "Ajuste os gestos da Sara. Clique no nome para testar uma animação.",
+        "pet frequência animação movimentos sprites carinhos",
+    ),
+    (
+        5,
+        Icon::Calendar,
+        "Dia a dia",
+        "Personalize sua rotina e os avisos locais.",
+        "bateria downloads hábitos descanso clima cidade previsão foco pomodoro",
+    ),
     (
         0,
         Icon::User,
@@ -43,20 +57,46 @@ const PAGES: [(usize, Icon, &str, &str, &str); 5] = [
     ),
 ];
 fn tile() -> Frame {
-    card(TILE, 12, 0)
-        .inner_margin(Margin::symmetric(16, 12))
-        .stroke(Stroke::new(1_f32, EDGE))
+    Frame::NONE.inner_margin(Margin::symmetric(0, 10))
 }
 fn heading(ui: &mut Ui, s: &str) {
-    ui.add_space(10.);
+    ui.add_space(16.);
     ui.label(RichText::new(s).size(18.).strong());
-    ui.add_space(2.);
+    ui.add_space(5.);
+    ui.separator();
+}
+fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            vec2((ui.available_width() - 53.).max(60.), 30.),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.add(Label::new(label).wrap())
+            },
+        );
+        let (r, mut response) = ui.allocate_exact_size(vec2(41., 24.), Sense::click());
+        if response.clicked() {
+            *value = !*value;
+            response.mark_changed();
+        }
+        let t = ui.ctx().animate_bool(response.id, *value);
+        ui.painter()
+            .rect_filled(r, 12, if *value { BLUE } else { Color32::from_gray(82) });
+        ui.painter().circle_filled(
+            pos2(r.left() + 12. + 17. * t, r.center().y),
+            9.5,
+            Color32::WHITE,
+        );
+        response.on_hover_cursor(CursorIcon::PointingHand)
+    })
+    .inner
 }
 fn nav(ui: &mut Ui, c: Icon, label: &str, on: bool) -> bool {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::click());
     if on || r.hovered() {
         ui.painter()
-            .rect_filled(rect, 8, if on { Color32::from_gray(57) } else { TILE });
+            .rect_filled(rect, 8, if on { SEL } else { TILE });
     }
     let color = if on || r.hovered() {
         Color32::WHITE
@@ -67,11 +107,7 @@ fn nav(ui: &mut Ui, c: Icon, label: &str, on: bool) -> bool {
         ui.painter(),
         rect.left_center() + vec2(20., 0.),
         20.,
-        if on {
-            Color32::from_rgb(154, 208, 255)
-        } else {
-            color
-        },
+        if on { Color32::WHITE } else { color },
     );
     ui.painter().text(
         rect.left_center() + vec2(40., 0.),
@@ -88,15 +124,7 @@ fn select_width(ui: &Ui) -> f32 {
 fn choose(ui: &mut Ui, title: &str, selected: &mut usize, names: &[&str]) {
     let width = select_width(ui);
     ui.horizontal_centered_row(title, width, |ui| {
-        ComboBox::from_id_salt(title)
-            .width(width)
-            .truncate()
-            .selected_text(names[*selected])
-            .show_ui(ui, |ui| {
-                for (i, name) in names.iter().enumerate() {
-                    ui.selectable_value(selected, i, *name);
-                }
-            });
+        picker::select(ui, title, width, selected, names);
     });
 }
 trait FormRow {
@@ -143,7 +171,7 @@ impl Pet {
             .frame(Frame::NONE.fill(CANVAS))
             .show_inside(root, |ui| {
                 ui.visuals_mut().extreme_bg_color = CANVAS;
-                ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::from_gray(49);
+                ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::from_gray(32);
                 ui.visuals_mut().widgets.hovered.weak_bg_fill = Color32::from_gray(64);
                 ui.visuals_mut().selection.bg_fill = Color32::from_gray(67);
                 ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::new(1_f32, EDGE);
@@ -158,19 +186,36 @@ impl Pet {
                     .insert(TextStyle::Button, FontId::proportional(16.));
                 let screen = ui.max_rect();
                 let narrow = screen.width() < 800.;
-                let padding = (screen.width() * 0.045).clamp(16., 70.);
-                let width = (screen.width() - 2. * padding).min(1220.);
-                let left = screen.center().x - width / 2.;
-                let top = (screen.height() * 0.045).clamp(16., 50.);
+                let left = screen.left() + 12.;
                 let rail = if narrow {
                     0.
                 } else {
-                    (width * 0.24).clamp(206., 276.)
+                    (screen.width() * 0.20).clamp(232., 350.)
                 };
-                let gap = if narrow { 0. } else { (width * 0.06).min(78.) };
+                let canvas = Rect::from_min_max(screen.min + vec2(rail, 0.), screen.max);
+                ui.painter().rect_filled(screen, 0, SIDE);
+                ui.painter().rect_filled(canvas, 0, CANVAS);
+                let controls = Rect::from_min_size(
+                    pos2(screen.right() - 76., screen.top() + 10.),
+                    vec2(66., 28.),
+                );
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(controls)
+                        .layout(Layout::right_to_left(Align::Center)),
+                    |ui| {
+                        self.window_controls(ui, ctx);
+                    },
+                );
+                let top = screen.top() + 22.;
+                let inset = if narrow {
+                    14.
+                } else {
+                    (canvas.width() * 0.115).clamp(34., 180.)
+                };
                 let bounds = Rect::from_min_max(
-                    pos2(left + rail + gap, top),
-                    pos2(left + width, screen.bottom() - top),
+                    canvas.min + vec2(inset, 32.),
+                    canvas.max - vec2(inset, 12.),
                 );
                 let mut content = ui.new_child(
                     UiBuilder::new()
@@ -184,28 +229,19 @@ impl Pet {
                             self.page = Page::Chat;
                             ctx.request_repaint()
                         }
-                        ComboBox::from_id_salt("menu")
-                            .selected_text(
-                                PAGES
-                                    .iter()
-                                    .find(|p| p.0 == self.section)
-                                    .unwrap_or(&PAGES[0])
-                                    .2,
-                            )
-                            .width(170.)
-                            .show_ui(ui, |ui| {
-                                for (id, _, label, _, _) in PAGES {
-                                    if ui.selectable_value(&mut self.section, id, label).changed()
-                                        && id == 3
-                                    {
-                                        self.devices = audio::devices().unwrap_or_default()
-                                    }
-                                }
-                            });
+                        let mut idx = PAGES.iter().position(|p| p.0 == self.section).unwrap_or(0);
+                        if picker::select(ui, "menu", 170., &mut idx, &PAGES.map(|p| p.2)) {
+                            self.section = PAGES[idx].0;
+                            if self.section == 3 {
+                                self.devices = audio::devices().unwrap_or_default();
+                            }
+                        }
                     });
                 } else {
-                    let menu =
-                        Rect::from_min_max(pos2(left, top), pos2(left + rail, bounds.bottom()));
+                    let menu = Rect::from_min_max(
+                        pos2(left, top),
+                        pos2(canvas.left() - 12., bounds.bottom()),
+                    );
                     let mut side = ui.new_child(
                         UiBuilder::new()
                             .id_salt("prefs_side")
@@ -226,7 +262,7 @@ impl Pet {
             ctx.request_repaint()
         }
         ui.add_space(24.);
-        card(TILE, 9, 8)
+        card(SIDE, 21, 10)
             .stroke(Stroke::new(1_f32, EDGE))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -255,7 +291,9 @@ impl Pet {
                     }
                 });
             });
-        ui.add_space(12.);
+        ui.add_space(20.);
+        ui.colored_label(DIM, RichText::new("Aplicativo").strong());
+        ui.add_space(6.);
         ui.spacing_mut().item_spacing.y = 4.;
         let query = self.search.trim().to_lowercase();
         let mut found = false;
@@ -284,14 +322,12 @@ impl Pet {
             .find(|p| p.0 == self.section)
             .unwrap_or(&PAGES[0]);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(*title).size(25.).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if tool(ui, Icon::Collapse, "Voltar à raposa • Esc") {
-                    self.expand(ctx, false)
-                }
-            });
+            ui.label(RichText::new(*title).size(29.).strong());
         });
         ui.add(Label::new(RichText::new(*subtitle).color(DIM)).wrap());
+        if self.section == 6 {
+            self.fox.show_preview(ui);
+        }
         let bounds = ui.available_rect_before_wrap();
         let footer = Rect::from_min_max(pos2(bounds.left(), bounds.bottom() - 58.), bounds.max);
         let body = Rect::from_min_max(bounds.min, pos2(bounds.right(), footer.top() - 10.));
@@ -314,6 +350,8 @@ impl Pet {
                     1 => self.providers(ui, ctx),
                     2 => self.computer(ui),
                     3 => self.voice_options(ui),
+                    5 => self.daily_settings(ui),
+                    6 => self.fox_settings(ui),
                     _ => self.models(ui, ctx),
                 }
                 ui.add_space(12.);
@@ -352,6 +390,58 @@ impl Pet {
             .on_hover_text(self.status());
     }
 
+    fn fox_settings(&mut self, ui: &mut Ui) {
+        let p = &mut self.data.animation;
+        choose(
+            ui,
+            "Frequência",
+            &mut p.frequency,
+            &["Desativada", "Discreta", "Natural", "Animada"],
+        );
+        ui.colored_label(DIM,"Cabeça para cafuné • Corpo para dormir • Duplo direito para acessórios • Botão direito para voz • Clique duplo para abrir");
+        ui.horizontal(|ui| {
+            ui.label("Dormir após");
+            ui.add(
+                DragValue::new(&mut p.sleep_seconds)
+                    .range(10..=3600)
+                    .suffix(" s"),
+            );
+            ui.weak("sem interação");
+        });
+        ui.colored_label(DIM," Clique para acordar ou arraste para sair do galho. Uma caminhada a cada 30 minutos. A frequência ajusta o espreguiçar. Desativada pausa todos os gestos.");
+        for &(title, items) in motion::GROUPS {
+            heading(ui, title);
+            let columns = ((ui.available_width() / 205.) as usize).clamp(1, 4);
+            for row in items.chunks(columns) {
+                ui.columns(columns, |cells| {
+                    for (cell, &(action, label)) in cells.iter_mut().zip(row) {
+                        cell.horizontal(|ui| {
+                            let mut on = !p.disabled.contains(&action);
+                            if ui
+                                .checkbox(&mut on, "")
+                                .on_hover_text("Ativar ou desativar")
+                                .changed()
+                            {
+                                if on {
+                                    p.disabled.remove(&action);
+                                } else {
+                                    p.disabled.insert(action);
+                                }
+                            }
+                            if ui
+                                .add(Button::new(label).frame(false))
+                                .on_hover_text("Ver animação")
+                                .clicked()
+                            {
+                                self.fox.preview(action);
+                                ui.ctx().request_repaint();
+                            }
+                        });
+                    }
+                });
+            }
+        }
+    }
     fn persona(&mut self, ui: &mut Ui) {
         heading(ui, "Instruções da Sara");
         tile().show(ui, |ui| {
@@ -367,7 +457,8 @@ impl Pet {
         heading(ui, "Preferências");
         tile().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.checkbox(
+            switch(
+                ui,
                 &mut self.data.adapt,
                 "Adaptar o nível de detalhe e o uso de exemplos",
             );
@@ -405,7 +496,7 @@ impl Pet {
         tile().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             for (i, name) in actions::NAMES.iter().enumerate() {
-                if ui.checkbox(&mut self.data.allowed[i], *name).changed() {
+                if switch(ui, &mut self.data.allowed[i], *name).changed() {
                     self.save()
                 }
             }
@@ -418,17 +509,20 @@ impl Pet {
             ui.set_min_width(ui.available_width());
             let width = select_width(ui);
             ui.horizontal_centered_row("Microfone", width, |ui| {
-                ComboBox::from_id_salt("mic")
-                    .width(width - 42.)
-                    .truncate()
-                    .selected_text(v.device.as_deref().unwrap_or("Padrão do Windows"))
-                    .show_ui(ui, |ui| {
-                        ui.set_max_width(320.);
-                        ui.selectable_value(&mut v.device, None, "Padrão do Windows");
-                        for name in &self.devices {
-                            ui.selectable_value(&mut v.device, Some(name.clone()), name);
-                        }
-                    });
+                let mut devices = vec!["Padrão do Windows"];
+                devices.extend(self.devices.iter().map(String::as_str));
+                if let Some(d) = v.device.as_deref()
+                    && !devices.contains(&d)
+                {
+                    devices.push(d);
+                }
+                let mut ix = devices
+                    .iter()
+                    .position(|d| Some(*d) == v.device.as_deref())
+                    .unwrap_or(0);
+                if picker::select(ui, "mic", width - 42., &mut ix, &devices) {
+                    v.device = (ix != 0).then(|| devices[ix].to_string());
+                }
                 if tool(ui, Icon::Refresh, "Atualizar microfones") {
                     self.devices = audio::devices().unwrap_or_default()
                 }
@@ -452,10 +546,7 @@ impl Pet {
         tile().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             let mut limited = !v.unlimited_ram;
-            if ui
-                .checkbox(&mut limited, "Economizar RAM durante a transcrição")
-                .changed()
-            {
+            if switch(ui, &mut limited, "Economizar RAM durante a transcrição").changed() {
                 v.unlimited_ram = !limited;
             }
             description(
@@ -631,17 +722,21 @@ impl Pet {
         tile().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                ComboBox::from_id_salt("connection")
-                    .width(185.)
-                    .selected_text(&self.data.providers[index].name)
-                    .show_ui(ui, |ui| {
-                        for (i, p) in self.data.providers.iter().enumerate() {
-                            if ui.selectable_value(&mut index, i, &p.name).changed() {
-                                self.expanded = Some(i);
-                                self.custom.clear()
-                            }
-                        }
-                    });
+                if picker::select(
+                    ui,
+                    "connection",
+                    185.,
+                    &mut index,
+                    &self
+                        .data
+                        .providers
+                        .iter()
+                        .map(|p| p.name.as_str())
+                        .collect::<Vec<_>>(),
+                ) {
+                    self.expanded = Some(index);
+                    self.custom.clear();
+                }
                 let p = &self.data.providers[index];
                 if ui
                     .add_enabled(

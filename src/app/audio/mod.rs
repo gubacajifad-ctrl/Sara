@@ -73,6 +73,11 @@ impl Mic {
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Relaxed)
     }
+    pub fn finished_speaking(&self, sensitivity: usize) -> bool {
+        self.samples
+            .try_lock()
+            .is_ok_and(|data| speech_ended(&data, self.rate as usize, sensitivity))
+    }
     pub fn finish(self) -> Result<(Vec<i16>, u32)> {
         drop(self.stream);
         ensure!(
@@ -128,17 +133,45 @@ where
         None,
     )?)
 }
+fn audible(samples: &[i16], sensitivity: usize) -> bool {
+    let threshold = [0.000012, 0.000002, 0.00008][sensitivity.min(2)];
+    samples.iter().map(|v| f32::from(*v).powi(2)).sum::<f32>()
+        > threshold * 32768_f32.powi(2) * samples.len() as f32
+}
+
+fn speech_ended(data: &[i16], rate: usize, sensitivity: usize) -> bool {
+    let pause = rate * 3 / 2;
+    if data.len() < pause {
+        return false;
+    }
+    let (speech, tail) = data.split_at(data.len() - pause);
+    let frame = rate / 50;
+    !tail.chunks_exact(frame).any(|x| audible(x, sensitivity))
+        && speech
+            .rchunks_exact(frame)
+            .take(250)
+            .filter(|x| audible(x, sensitivity))
+            .nth(11)
+            .is_some()
+}
+
+#[test]
+fn wait_for_speech_then_pause() {
+    let mut samples = vec![0; 32000];
+    assert!(!speech_ended(&samples, 16000, 0));
+    samples.extend(vec![900; 16000]);
+    assert!(!speech_ended(&samples, 16000, 0));
+    samples.extend(vec![0; 24000]);
+    assert!(speech_ended(&samples, 16000, 0));
+}
+
 fn wav(data: &[i16], rate: u32, sensitivity: usize) -> Result<Vec<u8>> {
     let step = rate as usize;
     let frame = step / 50;
-    let threshold = [0.000012, 0.000002, 0.00008][sensitivity.min(2)];
     let mut voiced = data
         .chunks(frame)
         .enumerate()
-        .filter(|(_, x)| {
-            x.iter().map(|v| f32::from(*v).powi(2)).sum::<f32>()
-                > threshold * 32768_f32.powi(2) * x.len() as f32
-        })
+        .filter(|(_, x)| audible(x, sensitivity))
         .map(|(i, _)| i);
     let first = voiced.next().context(SILENCE)?;
     let mut last = voiced.nth(4).context(SILENCE)?;
@@ -215,6 +248,12 @@ pub fn transcribe((data, rate): (Vec<i16>, u32), voice: &Voice) -> Result<String
     let budget = (!voice.unlimited_ram)
         .then(budget::Budget::begin)
         .transpose()?;
+    // A vocabulary hint helps short PT-BR dictation. Long clips have their
+    // own context and can echo a prompt when using the reduced encoder window.
+    let short_pt = lang == "pt" && voice.quality != Quality::Quick && bytes.len() <= 44 + 7 * 32000;
+    if short_pt {
+        command.args(["--prompt","Português do Brasil. Sara, crie uma tarefa. Agende um lembrete para amanhã. Anote, por favor. Agenda, horários, minutos e compromissos."]);
+    }
     if voice.quality != Quality::Precise {
         // 50 encoder positions per second, with headroom around speech.
         let frames = bytes.len().div_ceil(640) + 160;
@@ -234,7 +273,7 @@ pub fn transcribe((data, rate): (Vec<i16>, u32), voice: &Voice) -> Result<String
             "-bo",
             "1",
             "-bs",
-            "1",
+            if short_pt { "2" } else { "1" },
             "-nf",
             "-ac",
             &context.to_string(),
@@ -276,18 +315,62 @@ pub fn transcribe((data, rate): (Vec<i16>, u32), voice: &Voice) -> Result<String
     }
     written?;
     ensure!(out.status.success(), "Falha no Whisper local.");
-    let text = String::from_utf8_lossy(&out.stdout)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let text = clean_transcript(&String::from_utf8_lossy(&out.stdout));
     ensure!(
         text.chars().any(char::is_alphabetic) && !text.starts_with(['[', '(']),
         SILENCE
     );
     Ok(text)
 }
+// Collapse only full-utterance loops. Preserve deliberate word repetitions.
+fn clean_transcript(s: &str) -> String {
+    let words: Vec<_> = s.split_whitespace().collect();
+    if words.len() >= 18 {
+        let normalized: Vec<_> = words
+            .iter()
+            .map(|w| {
+                w.trim_matches(|c: char| !c.is_alphanumeric())
+                    .to_lowercase()
+            })
+            .collect();
+        for n in 6..=words.len() / 3 {
+            if words.len().is_multiple_of(n) && normalized.chunks(n).all(|v| v == &normalized[..n])
+            {
+                return words[..n].join(" ");
+            }
+        }
+    }
+    words.join(" ")
+}
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn repeated_segments() {
+        let phrase = "Oi, Sara! Lembre de pegar os documentos.";
+        assert_eq!(
+            clean_transcript(&format!("{phrase} {phrase} {phrase}")),
+            phrase
+        );
+        assert_eq!(clean_transcript("sim, sim, sim"), "sim, sim, sim");
+    }
+    #[test]
+    #[ignore = "transcreve amostras com o motor local"]
+    fn portuguese_clips() {
+        for (file, expected) in [
+            ("amostra1", "pasta"),
+            ("amostra2", "memória"),
+            ("amostra3", "reunião"),
+            ("fala", "dia"),
+        ] {
+            let mut r = hound::WavReader::open(format!("benchmarks/{file}.wav")).unwrap();
+            let rate = r.spec().sample_rate;
+            let samples = r.samples::<i16>().collect::<Result<Vec<_>, _>>().unwrap();
+            let t = transcribe((samples, rate), &Voice::default()).unwrap();
+            println!("{file}: {t}");
+            assert!(t.to_lowercase().contains(expected));
+        }
+    }
+
     use super::*;
     #[test]
     fn silence() {

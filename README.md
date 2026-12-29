@@ -12,15 +12,21 @@ A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como
 
 1. Abra **Sara-Setup.exe** na pasta de downloads do navegador. Se usa a versão portátil, feche-a antes. Confira a pasta de instalação e clique em **Instalar**. A opção de criar um atalho na Área de Trabalho vem marcada.
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
-3. Pressione **Esc** para voltar à raposa. Clique uma vez para gravar, fale e clique novamente para transcrever e enviar.
+3. Pressione **Esc** para voltar à raposa. Clique com o botão direito para gravar e aguarde a pausa ou clique novamente para enviar.
 
-Na área de trabalho, a Sara pisca e move as orelhas e a cauda. Após 15 segundos de inatividade ela se enrosca e dorme. Passe o ponteiro sobre a raposa para acordá-la. O primeiro clique também serve para gravar quando ela está dormindo.
+## Fox na versão 1.0.0
 
-## Agenda da Sara 0.6.0
+- Dois cliques com o botão direito abrem os gorros e o galho. Escolha um canto e arraste a Fox até lá.
+- Clique na cabeça para fazer cafuné ou no corpo para iniciar uma soneca. Ao despertar ou sair do galho, a Fox se espreguiça.
+- Em **Configurações → Raposa**, ajuste o tempo de inatividade antes da soneca entre 10 e 3600 segundos. O padrão é 60 segundos.
+- O painel **Dia a dia** reúne foco, notas, hábitos e resumo. A agenda e os temporizadores usam o relógio local.
+- O seletor de modelos inclui pesquisa, recentes e nível de detalhe das respostas. Os ícones usam [Font Awesome Free](assets/Font-Awesome-LICENSE.txt).
+
+## Agenda da Sara
 
 ![Balão da Sara](docs/balao.png)
 
-Para criar itens por voz, clique na raposa, fale e clique de novo. Você também pode escrever no chat. A Sara reconhece estes pedidos localmente, mesmo sem um provedor de conversa.
+Para criar itens por voz, clique com o botão direito na raposa, fale e aguarde a pausa. Você também pode escrever no chat. A Sara reconhece estes pedidos localmente, mesmo sem um provedor de conversa.
 
 - “Sara, me lembre de beber água daqui a dez minutos.”
 - “Me lembre de ligar para Ana amanhã às três e meia da tarde.”

@@ -34,6 +34,12 @@ pub struct Message {
 }
 #[derive(Default, Serialize, Deserialize)]
 pub struct Chat {
+    #[serde(skip)]
+    pub working: Option<&'static str>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub draft: String,
+    #[serde(skip)]
+    pub attachment: Option<PathBuf>,
     pub messages: Vec<Message>,
     pub folder: Option<PathBuf>,
 }
@@ -50,21 +56,31 @@ impl Chat {
                     .map_or(m.text.len(), |(_, (i, _))| i);
                 m.text[..end].trim_end_matches('\r')
             })
-            .unwrap_or("Novo chat")
+            .unwrap_or("Sessão")
     }
 }
 #[derive(Serialize, Deserialize)]
 pub struct Data {
     #[serde(default)]
+    pub animation: super::ui::motion::Preferences,
+    #[serde(default)]
+    pub daily: super::daily::Daily,
+    #[serde(default)]
     pub voice: Voice,
     pub chats: Vec<Chat>,
     pub current: usize,
+    #[serde(default)]
+    pub tabs: Vec<usize>,
     #[serde(default, deserialize_with = "super::agenda::load")]
     pub tasks: Vec<super::agenda::Task>,
     pub folders: Vec<PathBuf>,
     pub providers: Vec<Provider>,
     pub active: usize,
     pub model: String,
+    #[serde(default)]
+    pub recent_models: Vec<(String, String)>,
+    #[serde(default)]
+    pub detail: Option<usize>,
     pub persona: String,
     pub adapt: bool,
     pub scores: [i8; 2],
@@ -74,9 +90,12 @@ pub struct Data {
 impl Default for Data {
     fn default() -> Self {
         Self {
+            animation: Default::default(),
+            daily: Default::default(),
             voice: Voice::default(),
             chats: vec![Chat::default()],
             current: 0,
+            tabs: vec![0],
             tasks: vec![],
             folders: vec![],
             providers: vec![
@@ -101,6 +120,8 @@ impl Default for Data {
             ],
             active: 5,
             model: "llama3.2".into(),
+            recent_models: Vec::new(),
+            detail: None,
             persona: "Responda em português, com simpatia e brevidade.".into(),
             adapt: true,
             scores: [0, 0],
@@ -143,6 +164,14 @@ impl Data {
                     p.push_str(if s > 0 { more } else { less })
                 }
             }
+        }
+        match self.detail {
+            Some(0) => p.push_str("\nResponda de forma breve e direta."),
+            Some(1) => p.push_str("\nExplique os pontos principais e inclua detalhes úteis."),
+            Some(2) => {
+                p.push_str("\nDê uma resposta aprofundada, com exemplos e etapas quando úteis.")
+            }
+            _ => {}
         }
         p
     }
@@ -336,7 +365,7 @@ pub(crate) mod http_tests {
         let start = std::time::Instant::now();
         loop {
             app.events(&ctx);
-            if app.working.is_none() {
+            if app.data.chats[0].working.is_none() {
                 break;
             }
             assert!(start.elapsed() < Duration::from_secs(10));

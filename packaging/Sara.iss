@@ -1,5 +1,5 @@
 ﻿#ifndef Version
-#define Version "0.6.0"
+#define Version "1.0.0"
 #endif
 #define ModelHash GetSHA256OfFile(SourcePath + "\..\voz\modelos\base-q8.bin")
 [Setup]
@@ -46,8 +46,9 @@ SetupWindowTitle=Instalação da %1
 ButtonNext=&Instalar
 ButtonInstall=&Instalar
 FinishedHeadingLabel=Sara instalada
-FinishedLabel=A Sara já pode ser aberta pelo menu Iniciar.%n%nDê dois cliques na raposa e escolha um provedor de conversa em Configurações. Para falar, clique uma vez para gravar e outra para enviar.
+FinishedLabel=A Sara já pode ser aberta pelo menu Iniciar.%n%nDê dois cliques na raposa e escolha um provedor de conversa em Configurações. Para falar, clique com o botão direito na raposa.
 [Files]
+Source: "..\assets\Font-Awesome-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\setup\Sara.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Sara.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\voz\sara-voz.exe"; DestDir: "{app}\voz"; Flags: ignoreversion

@@ -38,6 +38,8 @@ impl Repeat {
 }
 #[derive(Default, Clone, Serialize, Deserialize, Debug)]
 pub struct Task {
+    #[serde(default)]
+    pub extra: super::daily::Details,
     pub title: String,
     pub done: bool,
     pub reminder: bool,
@@ -46,6 +48,8 @@ pub struct Task {
     pub seen: bool,
     #[serde(default)]
     pub repeat: Repeat,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<NaiveDate>,
 }
 pub fn load<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Task>, D::Error> {
     #[derive(Deserialize)]
@@ -68,15 +72,20 @@ pub fn load<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Task>, D::Error> {
 }
 impl Task {
     pub fn due(&self) -> Option<NaiveDateTime> {
-        if self.done || self.seen {
+        if self.done || self.seen || self.extra.paused.is_some() {
             return None;
         }
         Some(self.day?.and_time(self.time?))
     }
     pub fn upcoming(&self, at: NaiveDateTime) -> Option<NaiveDateTime> {
-        self.repeat.after(self.due()?, at)
+        self.repeat
+            .after(self.due()?, at)
+            .filter(|next| self.until.is_none_or(|end| next.date() <= end))
     }
     pub fn occurs(&self, d: NaiveDate) -> bool {
+        if self.until.is_some_and(|end| d > end) {
+            return false;
+        }
         let Some(first) = self.day else { return false };
         d == first
             || (!self.done
@@ -103,7 +112,10 @@ impl Task {
         }
         if self.repeat != Repeat::Once {
             s.push_str(" • ");
-            s.push_str(self.repeat.label())
+            s.push_str(self.repeat.label());
+            if let Some(end) = self.until {
+                s.push_str(&end.format(" até %d/%m/%Y").to_string());
+            }
         }
         s
     }
@@ -126,7 +138,7 @@ pub fn latest(tasks: &[Task], now: NaiveDateTime) -> Option<usize> {
         .enumerate()
         .filter_map(|(i, t)| {
             let due = t.due()?;
-            if due > now {
+            if due > now || t.until.is_some_and(|end| now.date() > end) {
                 return None;
             }
             let last = if let Some(period) = t.repeat.days() {
@@ -146,7 +158,7 @@ pub fn next(tasks: &[Task]) -> Option<(usize, NaiveDateTime)> {
         .filter_map(|(i, t)| Some((i, t.due()?)))
         .min_by_key(|v| v.1)
 }
-fn number(s: &str) -> Option<u32> {
+pub(super) fn number(s: &str) -> Option<u32> {
     let words = [
         "zero",
         "uma",
@@ -193,6 +205,44 @@ pub fn parse(text: &str, now: NaiveDateTime) -> Option<Parsed> {
     if text.len() > 1024 || text.contains('\n') {
         return None;
     }
+    if let Some(request) = parse_request(text, now) {
+        return Some(request);
+    }
+    // A spoken request may follow a greeting or a false start.
+    for (index, separator) in text.match_indices(['.', '!', '?', '…', ';']) {
+        let sentence = separator.len() + index;
+        let rest = text[sentence..].trim_start();
+        let lower = rest.to_lowercase();
+        if [
+            "você pode ",
+            "voce pode ",
+            "pode criar ",
+            "me lembre ",
+            "me lembra ",
+            "crie ",
+            "cria ",
+            "sara ",
+            "sara,",
+            "eu quero criar ",
+        ]
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
+            && let Some(result) = parse_request(rest, now)
+        {
+            return Some(result);
+        }
+    }
+    None
+}
+
+fn one_week(words: &[&str]) -> bool {
+    matches!(
+        words,
+        ["durante" | "por", "uma" | "1", "semana", ..]
+            | ["durante" | "por", "sete" | "7", "dias", ..]
+    )
+}
+fn parse_request(text: &str, now: NaiveDateTime) -> Option<Parsed> {
     let raw: Vec<_> = text
         .split_whitespace()
         .map(|s| s.trim_matches([',', '.', '!', '?', ';', '"', '“', '”']))
@@ -212,23 +262,30 @@ pub fn parse(text: &str, now: NaiveDateTime) -> Option<Parsed> {
         .collect();
     let mut w: Vec<_> = words.iter().map(String::as_str).collect();
     let mut start = 0;
-    for prefix in [
-        &["oi"][..],
-        &["sara"],
-        &["sarah"],
-        &["por", "favor"],
-        &["pode"],
-        &["me"],
-    ] {
-        if w[start..].starts_with(prefix) {
-            start += prefix.len()
-        }
+    loop {
+        start += match &w[start..] {
+            ["por", "favor", ..] | ["voce", "pode", ..] => 2,
+            ["eu", "quero" | "gostaria" | "preciso", "que", "voce", ..] => 4,
+            ["quero" | "gostaria" | "preciso", "que", "voce", ..] => 3,
+            ["eu", "quero" | "gostaria" | "preciso", ..] => 2,
+            [
+                "oi" | "ola" | "ei" | "sara" | "sarah" | "pode" | "me" | "quero" | "gostaria"
+                | "preciso" | "de",
+                ..,
+            ] => 1,
+            _ => break,
+        };
+    }
+    if w[start..].ends_with(&["por", "favor"]) {
+        w.truncate(w.len() - 2);
     }
     let mut command = &w[start..];
+    let mut creation = false;
     if matches!(
         command.first(),
         Some(
             &("crie"
+                | "cri"
                 | "criar"
                 | "cria"
                 | "adicione"
@@ -236,22 +293,46 @@ pub fn parse(text: &str, now: NaiveDateTime) -> Option<Parsed> {
                 | "adiciona"
                 | "agende"
                 | "agendar"
+                | "agenda"
+                | "faz"
+                | "faca"
+                | "fazer"
+                | "coloca"
+                | "anota"
+                | "cria-me"
                 | "anote"
                 | "coloque")
         )
     ) {
+        creation = true;
         command = &command[1..];
+        if matches!(command, ["para" | "pra", "mim", ..]) {
+            command = &command[2..];
+        }
         if matches!(command.first(), Some(&("um" | "uma" | "a" | "o"))) {
             command = &command[1..]
         }
     }
+    // Only recover the dictation error with both a clock time and a duration.
+    // A normal request to create a link must stay in chat.
+    let misheard = creation
+        && matches!(command.get(2), Some(&("para" | "pra" | "as" | "a")))
+        && matches!(command, ["link" | "linque", "deste" | "desse" | "de", ..])
+        && command
+            .windows(2)
+            .any(|pair| matches!(pair[0], "as" | "a") && clock(pair[1]).is_some())
+        && command.windows(3).any(one_week);
     let reminder = match *command.first()? {
+        _ if misheard => true,
         "avise" | "avisa" | "lembrete" | "lembre" | "lembra" | "lembrar" | "lembre-me"
         | "lembra-me" => true,
         "tarefa" => false,
         _ => return None,
     };
-    let offset = w.len() - command.len() + 1;
+    let mut offset = w.len() - command.len() + 1 + usize::from(misheard);
+    if matches!(&w[offset..], ["para" | "pra", "mim", ..]) {
+        offset += 2;
+    }
     w.drain(..offset);
     Some(details(&raw[offset..], &w, now, reminder))
 }
@@ -261,6 +342,7 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
     let mut time = None;
     let mut repeat = Repeat::Once;
     let mut weekday = false;
+    let mut week_duration = false;
     let mut relative = None;
     let mut title = Vec::new();
     let mut i = 0;
@@ -268,7 +350,40 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
         let word = w[i];
         let get = |n| w.get(i + n).copied().unwrap_or("");
         let mut len = 1;
-        if word == "diariamente"
+        if one_week(&w[i..]) {
+            week_duration = true;
+            len = 3;
+        } else if matches!(
+            &w[i..],
+            ["proxima", "semana", ..] | ["semana", "que", "vem", ..] | ["semana", "proxima", ..]
+        ) {
+            let days = 7 - i64::from(today.weekday().num_days_from_monday());
+            day = Some(today + TimeDelta::days(days));
+            len = if get(1) == "que" { 3 } else { 2 };
+            if get(len) == "que" && get(len + 1) == "vai" && get(len + 2) == "ter" {
+                len += 3;
+            }
+        } else if matches!(
+            &w[i..],
+            ["eu", "quero", "criar", "esse" | "este", "lembrete", ..]
+        ) {
+            len = 5;
+        } else if week_duration
+            && matches!(
+                &w[i..],
+                [
+                    "eu",
+                    "quero",
+                    "criar",
+                    "esse" | "este",
+                    "link",
+                    "deste" | "desse",
+                    ..
+                ]
+            )
+        {
+            len = 6;
+        } else if word == "diariamente"
             || word == "todo" && get(1) == "dia"
             || word == "todos" && get(1) == "os" && get(2) == "dias"
             || word == "todo" && get(1) == "o" && get(2) == "dia"
@@ -303,6 +418,12 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
         {
             repeat = Repeat::Weekly;
         } else if word == "daqui" && matches!(get(1), "a" | "ha")
+            || matches!(word, "daqui" | "para" | "pra")
+                && number(get(1)).is_some()
+                && matches!(
+                    get(2),
+                    "minutos" | "minuto" | "segundos" | "segundo" | "min"
+                )
             || word == "em"
                 && number(get(1)).is_some()
                 && matches!(
@@ -310,7 +431,11 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
                     "minutos" | "minuto" | "horas" | "hora" | "segundos" | "segundo" | "min"
                 )
         {
-            let pos = if word == "daqui" { 2 } else { 1 };
+            let pos = if word == "daqui" && matches!(get(1), "a" | "ha") {
+                2
+            } else {
+                1
+            };
             let n = i64::from(number(get(pos)).ok_or(HELP)?);
             let secs = match get(pos + 1) {
                 "hora" if get(pos) == "meia" => 1800,
@@ -325,6 +450,10 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
             }
             relative = Some(now + TimeDelta::seconds(secs));
             len = pos + 2;
+        } else if word == "a" && get(1) == "manha" && day.is_none() && i + 2 == w.len() {
+            // O reconhecimento pode separar "amanhã" em "a manhã".
+            day = Some(today + TimeDelta::days(1));
+            len = 2;
         } else if matches!(word, "hoje" | "amanha")
             || word == "depois" && get(1) == "de" && get(2) == "amanha"
         {
@@ -362,6 +491,7 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
             }
             day = Some(d)
         } else if matches!(word, "as" | "a") && clock(get(1)).is_some()
+            || clock(word).is_some() && matches!(get(1), "hora" | "horas")
             || word.starts_with(|c: char| c.is_ascii_digit()) && word.contains([':', 'h'])
         {
             let pos = usize::from(matches!(word, "as" | "a"));
@@ -396,11 +526,20 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
             continue;
         }
         while title.last().is_some_and(|(_, s)| {
-            matches!(*s, "para" | "pra" | "na" | "no" | "dia" | "a" | "as" | "em")
+            matches!(
+                *s,
+                "essa" | "esta" | "para" | "pra" | "na" | "no" | "dia" | "a" | "as" | "em"
+            )
         }) {
             title.pop();
         }
         i += len;
+    }
+    if week_duration {
+        if repeat == Repeat::Weekly {
+            return Err("Quer um aviso diário por sete dias ou um aviso semanal?");
+        }
+        repeat = Repeat::Daily;
     }
     if let Some(d) = relative {
         if day.is_some() || time.is_some() {
@@ -431,14 +570,36 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
         }
         day = Some(d)
     }
+    if week_duration
+        && title
+            .last()
+            .is_some_and(|(_, w)| matches!(*w, "chamado" | "chamada"))
+    {
+        title.pop();
+    }
+    if week_duration && title.is_empty() && reminder {
+        title.push(("Lembrete", "lembrete"));
+    }
     if title.is_empty() {
         return Err("O que devo anotar? Inclua o nome da tarefa ou do lembrete.");
     }
+    let name = match title.as_slice() {
+        // A speaker can give the recipient before naming the subject.
+        [(article, "o" | "a"), (who, _), (_, "o" | "a"), (subject, _)] if week_duration => {
+            format!("{subject} para {article} {who}")
+        }
+        _ => title.into_iter().map(|t| t.0).collect::<Vec<_>>().join(" "),
+    };
     Ok(Task {
-        title: title.into_iter().map(|t| t.0).collect::<Vec<_>>().join(" "),
+        title: name,
         day,
         time,
         reminder: reminder || repeat != Repeat::Once,
+        until: if week_duration {
+            Some(day.ok_or(HELP)? + TimeDelta::days(6))
+        } else {
+            None
+        },
         repeat,
         ..Default::default()
     })
@@ -447,6 +608,79 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
 mod tests {
     use super::*;
     use crate::app::{Event, Pet, data::Data};
+    #[test]
+    fn conversational_week() {
+        let at = NaiveDate::from_ymd_opt(2026, 12, 29)
+            .unwrap()
+            .and_hms_opt(11, 0, 0)
+            .unwrap();
+        let mut task = parse(CAPTURE, at).unwrap().unwrap();
+        assert_eq!(task.title, "remédio para o bebê");
+        assert!(!task.title.contains("link"));
+        let monday = NaiveDate::from_ymd_opt(2027, 1, 4)
+            .unwrap()
+            .and_hms_opt(8, 0, 0)
+            .unwrap();
+        for i in 0..7 {
+            let due = monday + TimeDelta::days(i);
+            assert_eq!(task.due(), Some(due));
+            assert!(task.occurs(due.date()));
+            task.dismiss(due);
+        }
+        assert!(task.due().is_none());
+        assert!(!task.occurs((monday + TimeDelta::days(7)).date()));
+        let task = parse("Crie um lembrete para beber água às 8h por uma semana", at)
+            .unwrap()
+            .unwrap();
+        assert_eq!(task.title, "beber água");
+        for duration in ["por sete dias", "durante 7 dias"] {
+            let other = parse(&format!("Me lembre de beber água às 8h {duration}"), at)
+                .unwrap()
+                .unwrap();
+            assert_eq!(other.until, task.until);
+            assert_eq!(other.repeat, Repeat::Daily);
+        }
+        assert_eq!(
+            task.due(),
+            Some(at.date().succ_opt().unwrap().and_hms_opt(8, 0, 0).unwrap())
+        );
+        assert!(task.upcoming(at + TimeDelta::days(7)).is_none());
+        assert!(parse("Você pode criar um link deste documento para mim?", at).is_none());
+        assert!(parse("Como criar um lembrete às 8h por uma semana?", at).is_none());
+    }
+    const CAPTURE: &str = "O que você está? Eu quero saber qual é... Não, quero saber uma coisa. Você pode criar um link deste para mim às oito horas da manhã durante uma semana. Essa próxima semana que vai ter, eu quero criar esse link deste para o bebê. O remédio chamado";
+    #[test]
+    #[ignore = "Requer um WAV de pedido de lembrete de uma semana em SARA_WEEK_WAV"]
+    fn week_audio() {
+        let mut wav = hound::WavReader::open(std::env::var("SARA_WEEK_WAV").unwrap()).unwrap();
+        let rate = wav.spec().sample_rate;
+        let samples = wav.samples::<i16>().map(Result::unwrap).collect();
+        let text = super::super::audio::transcribe((samples, rate), &Default::default()).unwrap();
+        println!("{text}");
+        let task = parse(&text, now()).unwrap().unwrap();
+        assert_eq!(task.time, clock("08:00"));
+        assert_eq!(task.until, Some(task.day.unwrap() + TimeDelta::days(6)));
+        assert!(task.title.contains("plantas"));
+    }
+    #[test]
+    fn weekly_request_from_pet_and_chat() {
+        let ctx = egui::Context::default();
+        let mut app = Pet::new(&ctx, Data::default());
+        app.tx.send(Event::Voice(0, Ok(CAPTURE.into()))).unwrap();
+        app.events(&ctx);
+        assert_eq!(app.status(), "Lembrete criado!");
+        app.full = true;
+        app.data.chats[0].draft = CAPTURE.replace("link deste", "lembrete");
+        app.submit(&ctx);
+        let saved = Data::load().unwrap();
+        assert_eq!(saved.tasks.len(), 2);
+        for task in saved.tasks {
+            assert_eq!(task.time, clock("08:00"));
+            assert_eq!(task.day.unwrap().weekday(), chrono::Weekday::Mon);
+            assert_eq!(task.until, Some(task.day.unwrap() + TimeDelta::days(6)));
+        }
+        std::fs::remove_file(Data::path().unwrap()).unwrap();
+    }
     #[test]
     fn recurrence() {
         let at = NaiveDate::from_ymd_opt(2026, 12, 31)
@@ -488,6 +722,35 @@ mod tests {
             t.done = true;
             assert!(t.upcoming(at).is_none());
         }
+    }
+    #[test]
+    fn spoken_commands() {
+        let now = NaiveDate::from_ymd_opt(2026, 12, 1)
+            .unwrap()
+            .and_hms_opt(8, 0, 0)
+            .unwrap();
+        let task = parse(
+            "Oi Sara, eu quero que você crie uma tarefa pra mim de comprar pão, por favor.",
+            now,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(task.title, "comprar pão");
+        assert!(!task.reminder);
+        let split = parse("Cri uma tarefa para comprar pão à manhã.", now)
+            .unwrap()
+            .unwrap();
+        assert_eq!(split.title, "comprar pão");
+        assert_eq!(split.day, now.date().succ_opt());
+        let reminder = parse(
+            "Sara, faz um lembrete para beber água daqui cinco minutos.",
+            now,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(reminder.title, "beber água");
+        assert_eq!(reminder.due(), Some(now + TimeDelta::minutes(5)));
+        assert!(parse("Como criar uma tarefa?", now).is_none());
     }
     #[test]
     fn dates() {
@@ -590,10 +853,22 @@ mod tests {
                 phrase.to_string()
             };
             println!("Whisper: {input}");
+            app.full = i == 1;
             app.tx.send(Event::Voice(0, Ok(input))).unwrap();
             app.events(&ctx);
-            assert!(app.working.is_none());
+            assert!(app.data.chats[0].working.is_none());
             assert_eq!(app.data.tasks.len(), i + 1);
+            if !app.full {
+                assert_eq!(app.status(), "Lembrete criado!");
+                assert!(
+                    app.until
+                        .saturating_duration_since(std::time::Instant::now())
+                        .as_secs_f32()
+                        <= 5.
+                );
+                app.until = std::time::Instant::now();
+                assert!(app.status().is_empty());
+            }
         }
         let saved = Data::load().unwrap();
         assert!(saved.tasks[0].reminder && saved.tasks[0].title.contains("água"));

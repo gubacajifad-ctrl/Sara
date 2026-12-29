@@ -1,18 +1,22 @@
 use super::*;
 use egui::Frame;
 mod bubble;
+pub(super) mod dashboard;
 mod icons;
+pub(crate) mod motion;
+mod picker;
 pub(super) mod planner;
 mod settings;
+mod transcript;
 use icons::Icon;
-const BG: Color32 = Color32::from_rgb(23, 23, 31);
-const SIDE: Color32 = Color32::from_rgb(29, 29, 38);
-const CARD: Color32 = Color32::from_rgb(35, 35, 46);
-const LINE: Color32 = Color32::from_rgb(59, 59, 74);
-const SEL: Color32 = Color32::from_rgb(62, 55, 82);
-const MUTED: Color32 = Color32::from_rgb(181, 181, 202);
-const PEACH: Color32 = Color32::from_rgb(255, 218, 190);
-const BLUE: Color32 = Color32::from_rgb(50, 108, 218);
+const BG: Color32 = Color32::from_gray(23);
+const SIDE: Color32 = Color32::from_gray(29);
+const CARD: Color32 = Color32::from_gray(36);
+const LINE: Color32 = Color32::from_gray(52);
+const SEL: Color32 = Color32::from_gray(47);
+const MUTED: Color32 = Color32::from_gray(164);
+const PEACH: Color32 = Color32::from_rgb(249, 189, 148);
+const BLUE: Color32 = Color32::from_rgb(25, 141, 246);
 const MODES: [&str; 3] = ["Solicitar aprovação", "Aprovar por mim", "Acesso completo"];
 pub fn style(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
@@ -26,6 +30,23 @@ pub fn style(ctx: &Context) {
             .or_default()
             .insert(0, "Segoe".into());
     }
+    fonts.font_data.insert(
+        "Awesome".into(),
+        FontData::from_static(include_bytes!("../../../assets/fa-solid-900.ttf")).into(),
+    );
+    fonts
+        .families
+        .insert(FontFamily::Name("Awesome".into()), vec!["Awesome".into()]);
+    let mut semibold = fonts.families[&FontFamily::Proportional].clone();
+    if let Ok(data) = std::fs::read("C:/Windows/Fonts/seguisb.ttf") {
+        fonts
+            .font_data
+            .insert("Semibold".into(), FontData::from_owned(data).into());
+        semibold.insert(0, "Semibold".into());
+    }
+    fonts
+        .families
+        .insert(FontFamily::Name("Semibold".into()), semibold);
     ctx.set_fonts(fonts);
     ctx.global_style_mut(|s| {
         for k in [TextStyle::Body, TextStyle::Button] {
@@ -33,19 +54,27 @@ pub fn style(ctx: &Context) {
         }
         s.spacing.item_spacing = vec2(9., 9.);
         s.spacing.button_padding = vec2(10., 7.);
-        s.visuals.override_text_color = Some(Color32::from_rgb(244, 244, 251));
+        s.visuals.override_text_color = Some(Color32::from_gray(241));
         s.visuals.panel_fill = BG;
         s.visuals.window_fill = CARD;
         s.visuals.extreme_bg_color = BG;
         s.visuals.widgets.inactive.bg_fill = LINE;
         s.visuals.widgets.inactive.weak_bg_fill = LINE;
         s.visuals.widgets.hovered.weak_bg_fill = SEL;
-        s.visuals.selection.bg_fill = SEL;
+        s.visuals.selection.bg_fill = Color32::from_rgb(51, 80, 112);
+        for state in [
+            &mut s.visuals.widgets.inactive,
+            &mut s.visuals.widgets.hovered,
+            &mut s.visuals.widgets.active,
+        ] {
+            state.corner_radius = CornerRadius::same(7);
+            state.bg_stroke = Stroke::NONE;
+        }
         s.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1_f32, LINE);
     });
 }
 fn tool(ui: &mut Ui, c: Icon, help: &str) -> bool {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.), Sense::click());
     let hover = response.hovered();
     if hover {
         ui.painter()
@@ -54,12 +83,8 @@ fn tool(ui: &mut Ui, c: Icon, help: &str) -> bool {
     c.draw(
         ui.painter(),
         rect.center(),
-        21.,
-        if hover {
-            Color32::WHITE
-        } else {
-            Color32::from_rgb(213, 217, 236)
-        },
+        17.,
+        if hover { Color32::WHITE } else { MUTED },
     );
     response
         .on_hover_cursor(CursorIcon::PointingHand)
@@ -70,36 +95,59 @@ fn card(color: Color32, r: u8, m: i8) -> Frame {
     Frame::new().fill(color).corner_radius(r).inner_margin(m)
 }
 fn line(ui: &mut Ui, c: Icon, label: &str, active: bool) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 41.), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 33.), Sense::click());
     if active || response.hovered() {
         ui.painter()
             .rect_filled(rect, 10, if active { SEL } else { CARD });
     }
-    let mut x = rect.left() + 13.;
+    let mut x = rect.left() + 8.;
     if c != Icon::None {
         c.draw(
             ui.painter(),
             pos2(x + 10., rect.center().y),
-            21.,
+            17.,
             if active || response.hovered() {
                 Color32::from_rgb(154, 208, 255)
             } else {
-                Color32::from_rgb(203, 210, 234)
+                MUTED
             },
         );
-        x += 32.;
+        x += 25.;
     }
     let r = Rect::from_min_max(pos2(x, rect.top()), rect.max - vec2(9., 0.));
+    clipped_title(ui, r, label, Color32::from_gray(230));
+    response
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(label)
+        .clicked()
+}
+fn clipped_title(ui: &Ui, rect: Rect, text: &str, color: Color32) {
+    let mut job = egui::text::LayoutJob::simple(
+        text.into(),
+        FontId::proportional(14.),
+        color,
+        rect.width().max(1.),
+    );
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = ui.painter().layout_job(job);
     ui.painter()
-        .with_clip_rect(r.intersect(ui.clip_rect()))
-        .text(
-            r.left_center(),
-            Align2::LEFT_CENTER,
-            label,
-            FontId::proportional(17.),
-            Color32::WHITE,
+        .with_clip_rect(rect.intersect(ui.clip_rect()))
+        .galley(
+            rect.left_center() - vec2(0., galley.size().y * 0.5),
+            galley,
+            color,
         );
-    response.on_hover_cursor(CursorIcon::PointingHand).clicked()
+}
+fn compact(ui: &mut Ui) {
+    for style in [TextStyle::Body, TextStyle::Button] {
+        ui.style_mut()
+            .text_styles
+            .insert(style, FontId::proportional(14.));
+    }
+    ui.spacing_mut().item_spacing = vec2(6., 5.);
+    ui.spacing_mut().button_padding = vec2(7., 4.);
+    ui.spacing_mut().interact_size.y = 23.;
 }
 fn short(s: &str, n: usize) -> String {
     if let Some((end, _)) = s.char_indices().nth(n) {
@@ -109,32 +157,143 @@ fn short(s: &str, n: usize) -> String {
     }
 }
 impl Pet {
+    fn accessories(&mut self, root: &mut Ui) {
+        let ctx = root.ctx().clone();
+        let before = (self.data.animation.hat, self.data.animation.corner);
+        CentralPanel::default()
+            .frame(Frame::NONE.fill(SIDE).corner_radius(15).inner_margin(10))
+            .show_inside(root, |ui| {
+                compact(ui);
+                ui.spacing_mut().button_padding = vec2(8., 3.);
+                ui.spacing_mut().item_spacing = vec2(6., 4.);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Acessórios da Fox").size(16.).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("  ×  ").on_hover_text("Fechar").clicked()
+                            || ctx.input(|i| i.key_pressed(Key::Escape))
+                        {
+                            self.wardrobe = false;
+                        }
+                    });
+                });
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(vec2(90., 86.), Sense::hover());
+                    self.fox.draw(ui, rect.center(), 86., 24);
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            for (i, name) in ["Sem gorro", "Pompom", "Tricô"].iter().enumerate() {
+                                ui.selectable_value(&mut self.data.animation.hat, i as u8, *name);
+                            }
+                        });
+                        ui.add_space(3.);
+                        ui.colored_label(PEACH, "Galho de descanso");
+                        ui.horizontal(|ui| {
+                            for (i, name) in ["Retirar", "↖", "↗", "↙", "↘"].iter().enumerate()
+                            {
+                                ui.selectable_value(
+                                    &mut self.data.animation.corner,
+                                    i as u8,
+                                    *name,
+                                )
+                                .on_hover_text(
+                                    [
+                                        "Sem galho",
+                                        "Superior esquerdo",
+                                        "Superior direito",
+                                        "Inferior esquerdo",
+                                        "Inferior direito",
+                                    ][i],
+                                );
+                            }
+                        });
+                    });
+                });
+                ui.label(
+                    RichText::new("Feche e arraste a Fox até o galho para dormir.")
+                        .size(13.)
+                        .color(MUTED),
+                );
+            });
+        if before != (self.data.animation.hat, self.data.animation.corner) {
+            if before.1 != self.data.animation.corner {
+                if self.perched {
+                    self.fox.wake(&self.data.animation);
+                }
+                self.perched = false;
+            }
+            self.fox.dress(&ctx, self.data.animation.hat);
+            self.save();
+            ctx.request_repaint();
+        }
+    }
     pub fn mini(&mut self, root: &mut Ui) {
         let ctx = &root.ctx().clone();
+        if self.wardrobe {
+            self.accessories(root);
+            return;
+        }
         CentralPanel::default()
             .frame(Frame::NONE)
             .show_inside(root, |ui| {
                 let c = pos2(ui.max_rect().right() - 74., 83.);
                 let r = ui
                     .interact(
-                        Rect::from_center_size(c, Vec2::splat(134.)),
+                        Rect::from_center_size(c + self.fox.offset, Vec2::splat(134.)),
                         Id::new("fox"),
                         Sense::click_and_drag(),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand);
-                let active =
-                    self.alert.is_some() || self.pending.is_some() || !self.status().is_empty();
-                self.fox.mini(ui, c, &r, active, self.mic.is_some());
-                if r.drag_started() {
-                    self.pending = None;
+                if r.drag_started_by(PointerButton::Primary) {
+                    self.wake_on_drop = self.perched || self.fox.sleeping();
+                    self.fox.reset();
+                    self.perched = false;
+                    self.right_at = None;
                     ctx.send_viewport_cmd(ViewportCommand::StartDrag)
-                }
-                if r.clicked() {
-                    if self.pending.is_some() {
-                        self.expand(ctx, true)
+                } else if r.double_clicked() {
+                    self.expand(ctx, true)
+                } else if r.secondary_clicked() {
+                    if self.right_at.take().is_some() {
+                        self.wardrobe = true;
+                        ctx.request_repaint();
                     } else {
-                        self.pending = Some(Instant::now() + Duration::from_millis(355))
+                        self.right_at = Some(Instant::now() + Duration::from_millis(420));
                     }
+                } else if r.clicked()
+                    && !self.perched
+                    && let Some(pos) = r.interact_pointer_pos()
+                {
+                    if self.fox.sleeping() {
+                        self.fox.wake(&self.data.animation);
+                    } else {
+                        let act = self
+                            .fox
+                            .interaction(pos - c - self.fox.offset, ctx.pixels_per_point())
+                            .unwrap_or(Act::Sleep);
+                        if self.data.animation.enabled(act) {
+                            self.fox.react(act);
+                        }
+                    }
+                }
+                if let Some(at) = self.right_at {
+                    if Instant::now() >= at {
+                        self.right_at = None;
+                        self.record(ctx);
+                    } else {
+                        ctx.request_repaint_after(at.saturating_duration_since(Instant::now()));
+                    }
+                }
+                let busy = self.mic.is_some()
+                    || self.alert.is_some()
+                    || self.data.chats[self.data.current].working.is_some();
+                let quiet = self.data.daily.companion
+                    || !self.status().is_empty()
+                    || r.hovered()
+                    || r.is_pointer_button_down_on();
+                if self.perched && !busy {
+                    self.fox.nap(ui, c, &self.data.animation);
+                } else {
+                    self.fox
+                        .mini(ui, c, &self.data.animation, busy, quiet || self.perched);
                 }
                 self.bubble(ui, c);
             });
@@ -147,14 +306,26 @@ impl Pet {
             self.new_chat(Some(p));
         }
     }
+    fn window_controls(&mut self, ui: &mut Ui, ctx: &Context) {
+        if tool(ui, Icon::Close, "Sair da Sara") {
+            match self.save_session() {
+                Ok(()) => self.exit_requested = true,
+                Err(e) => self.notify(format!("Erro ao salvar • {e}")),
+            }
+        }
+        if tool(ui, Icon::Minimize, "Voltar ao pet • Esc") {
+            self.expand(ctx, false);
+        }
+    }
     fn sidebar(&mut self, ui: &mut Ui) {
+        compact(ui);
         ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(48., 50.), Sense::hover());
-            self.fox.draw(ui, rect.center(), 42., 0);
-            ui.label(RichText::new("Sara").strong().size(27.));
+            let (rect, _) = ui.allocate_exact_size(vec2(36., 37.), Sense::hover());
+            self.fox.draw(ui, rect.center(), 32., 0);
+            ui.label(RichText::new("Sara").strong().size(21.));
         });
-        ui.add_space(19.);
-        if line(ui, Icon::Compose, "Novo chat", false) {
+        ui.add_space(12.);
+        if line(ui, Icon::Compose, "Nova sessão", false) {
             self.new_chat(None)
         }
         if line(ui, Icon::History, "Histórico", self.page == Page::History) {
@@ -162,6 +333,9 @@ impl Pet {
         }
         if line(ui, Icon::Tasks, "Minhas tarefas", self.page == Page::Tasks) {
             self.page = Page::Tasks
+        }
+        if line(ui, Icon::Calendar, "Dia a dia", self.page == Page::Daily) {
+            self.page = Page::Daily;
         }
         ui.add_space(14.);
         ui.horizontal(|ui| {
@@ -173,7 +347,7 @@ impl Pet {
                 }
             });
         });
-        let h = (ui.available_height() - 70.).max(30.);
+        let h = (ui.available_height() - 54.).max(30.);
         ScrollArea::vertical()
             .id_salt("side")
             .max_height(h)
@@ -223,14 +397,29 @@ impl Pet {
         let mut count = 0;
         for i in (0..self.data.chats.len()).rev() {
             let chat = &self.data.chats[i];
-            if chat.messages.is_empty() {
+            if chat.messages.is_empty() && chat.draft.is_empty() {
                 continue;
+            }
+            if !mini && !self.history_search.is_empty() {
+                let q = self.history_search.to_lowercase();
+                if !chat.draft.to_lowercase().contains(&q)
+                    && !chat
+                        .messages
+                        .iter()
+                        .any(|m| m.text.to_lowercase().contains(&q))
+                {
+                    continue;
+                }
             }
             count += 1;
             if line(
                 ui,
                 if mini { Icon::None } else { Icon::Chat },
-                chat.title(),
+                if chat.messages.is_empty() {
+                    &chat.draft
+                } else {
+                    chat.title()
+                },
                 self.page == Page::Chat && i == self.data.current,
             ) {
                 self.chat(i)
@@ -243,49 +432,172 @@ impl Pet {
             ui.colored_label(MUTED, "  Nenhuma conversa ainda");
         }
     }
+    fn session_tabs(&mut self, ui: &mut Ui) {
+        let width = ui.available_width();
+        let tab_width = (width * 0.24).clamp(145., 232.).min((width - 45.).max(60.));
+        let strip = (width - 41.).min(self.data.tabs.len() as f32 * (tab_width + 5.));
+        let mut activate = None;
+        let mut close = None;
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(vec2(strip, 30.), Layout::top_down(Align::Min), |ui| {
+                ScrollArea::horizontal()
+                    .id_salt("sessions")
+                    .scroll_bar_visibility(scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            for (pos, &id) in self.data.tabs.iter().enumerate() {
+                                let active = self.page == Page::Chat && id == self.data.current;
+                                let (rect, _) =
+                                    ui.allocate_exact_size(vec2(tab_width, 30.), Sense::hover());
+                                let end = Rect::from_center_size(
+                                    rect.right_center() - vec2(16., 0.),
+                                    Vec2::splat(22.),
+                                );
+                                let hit = ui.interact(
+                                    Rect::from_min_max(rect.min, rect.max - vec2(30., 0.)),
+                                    Id::new(("tab", id)),
+                                    Sense::click(),
+                                );
+                                let x = ui.interact(end, Id::new(("close", id)), Sense::click());
+                                if active || hit.hovered() || x.hovered() {
+                                    ui.painter().rect_filled(
+                                        rect,
+                                        8,
+                                        if active { CARD } else { SIDE },
+                                    );
+                                }
+                                let color = if active { Color32::WHITE } else { MUTED };
+                                Icon::Compose.draw(
+                                    ui.painter(),
+                                    rect.left_center() + vec2(17., 0.),
+                                    17.,
+                                    color,
+                                );
+                                let title = self.data.chats[id].title();
+                                clipped_title(ui, rect.shrink2(vec2(29., 0.)), title, color);
+                                if x.hovered() {
+                                    ui.painter().rect_filled(end, 6, LINE);
+                                }
+                                ui.painter().text(
+                                    end.center(),
+                                    Align2::CENTER_CENTER,
+                                    "×",
+                                    FontId::proportional(20.),
+                                    MUTED,
+                                );
+                                if hit
+                                    .on_hover_cursor(CursorIcon::PointingHand)
+                                    .on_hover_text(title)
+                                    .clicked()
+                                {
+                                    activate = Some(id);
+                                }
+                                if x.on_hover_cursor(CursorIcon::PointingHand)
+                                    .on_hover_text("Fechar sessão")
+                                    .clicked()
+                                {
+                                    close = Some(pos);
+                                }
+                                if active && self.reveal_tab {
+                                    ui.scroll_to_rect(rect, None);
+                                    self.reveal_tab = false;
+                                }
+                            }
+                        });
+                    });
+            });
+            if tool(ui, Icon::Plus, "Nova sessão • Ctrl+T") {
+                self.new_chat(self.data.chats[self.data.current].folder.clone());
+            }
+        });
+        if let Some(id) = activate {
+            self.chat(id);
+        }
+        if let Some(pos) = close {
+            self.close_tab(pos);
+        }
+    }
     pub fn desktop(&mut self, root: &mut Ui) {
         let ctx = &root.ctx().clone();
         if self.page == Page::Settings {
             self.settings(root);
             return;
         }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::T)) {
+            self.new_chat(self.data.chats[self.data.current].folder.clone());
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::W))
+            && let Some(pos) = self
+                .data
+                .tabs
+                .iter()
+                .position(|&id| id == self.data.current)
+        {
+            self.close_tab(pos);
+        }
         if self.sidebar {
             Panel::left("menu")
-                .exact_size(264.)
+                .exact_size(224.)
                 .resizable(false)
-                .frame(card(SIDE, 0, 15).stroke(Stroke::new(1_f32, LINE)))
+                .frame(card(SIDE, 0, 10))
                 .show_inside(root, |ui| self.sidebar(ui));
         }
         Panel::top("header")
-            .frame(card(BG, 0, 13))
+            .frame(card(Color32::from_gray(10), 0, 6))
             .show_inside(root, |ui| {
+                compact(ui);
+                ui.spacing_mut().item_spacing.x = 5.;
                 ui.horizontal(|ui| {
                     if tool(ui, Icon::Sidebar, "Menu") {
-                        self.sidebar = !self.sidebar
+                        self.sidebar = !self.sidebar;
                     }
+                    if tool(ui, Icon::History, "Histórico e pesquisa") {
+                        self.page = Page::History;
+                    }
+                    if tool(ui, Icon::Tasks, "Tarefas e lembretes") {
+                        self.page = Page::Tasks;
+                    }
+                    if tool(ui, Icon::Calendar, "Dia a dia • Foco, notas e hábitos") {
+                        self.page = Page::Daily;
+                    }
+                    let show_avatar = self.page != Page::Chat
+                        || !self.data.chats[self.data.current].messages.is_empty();
+                    let width =
+                        (ui.available_width() - if show_avatar { 148. } else { 109. }).max(90.);
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 30.),
+                        Layout::top_down(Align::Min),
+                        |ui| self.session_tabs(ui),
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if tool(ui, Icon::Collapse, "Voltar à raposa • Esc") {
-                            self.expand(ctx, false)
+                        self.window_controls(ui, ctx);
+                        if tool(ui, Icon::Settings, "Configurações") {
+                            self.page = Page::Settings;
                         }
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            let title = match self.page {
-                                Page::Chat => self.data.chats[self.data.current].title(),
-                                Page::History => "Histórico",
-                                Page::Tasks => "Tarefas e lembretes",
-                                Page::Settings => "Configurações",
-                            };
-                            ui.add(Label::new(RichText::new(title).strong().size(18.)).truncate());
-                        });
+                        if show_avatar {
+                            let (rect, _) =
+                                ui.allocate_exact_size(Vec2::splat(30.), Sense::hover());
+                            self.fox.draw(ui, rect.center(), 30., 0);
+                        }
                     });
                 });
             });
         CentralPanel::default()
-            .frame(card(BG, 0, 16))
+            .frame(Frame::NONE.fill(BG).inner_margin(16))
             .show_inside(root, |ui| {
                 let available = ui.available_rect_before_wrap();
                 let bounds = Rect::from_center_size(
                     available.center(),
-                    vec2(available.width().min(900.), available.height()),
+                    vec2(
+                        if self.page == Page::Chat {
+                            (available.width() * 0.76)
+                                .clamp(720., 960.)
+                                .min(available.width())
+                        } else {
+                            available.width().min(900.)
+                        },
+                        available.height(),
+                    ),
                 );
                 ui.scope_builder(
                     UiBuilder::new()
@@ -295,22 +607,35 @@ impl Pet {
                         Page::Chat => self.conversation(ui, ctx),
                         Page::Settings => ctx.request_repaint(),
                         Page::History => {
+                            ui.heading("Histórico de sessões");
+                            ui.add(
+                                TextEdit::singleline(&mut self.history_search)
+                                    .hint_text("Pesquisar nas conversas")
+                                    .desired_width(f32::INFINITY)
+                                    .margin(12),
+                            );
                             ScrollArea::vertical().show(ui, |ui| self.history(ui, false));
                         }
                         Page::Tasks => self.tasks(ui),
+                        Page::Daily => self.daily_panel(ui, ctx),
                     },
                 );
             });
     }
     fn conversation(&mut self, ui: &mut Ui, ctx: &Context) {
-        let chat = &self.data.chats[self.data.current];
-        let h = (ui.available_height()
-            - if self.attachment.is_some() {
-                244.
+        compact(ui);
+        let id = self.data.current;
+        let chat = &self.data.chats[id];
+        let empty = chat.messages.is_empty();
+        let height = ui.available_height();
+        let h = (height
+            - if chat.attachment.is_some() {
+                157.
             } else {
-                196.
+                123.
             })
         .max(60.);
+        let h = if empty { h.min(height * 0.47) } else { h };
         let mut area = ScrollArea::vertical()
             .id_salt(("conversation", self.data.current))
             .auto_shrink([false, false])
@@ -321,110 +646,108 @@ impl Pet {
             self.scroll = false
         }
         area.show(ui, |ui| {
-            if chat.messages.is_empty() {
-                ui.vertical_centered(|ui| {
-                    ui.add_space((h * 0.45 - 98.).max(0.));
-                    let (rect, _) = ui.allocate_exact_size(vec2(130., 120.), Sense::hover());
-                    self.fox.chat(ui, rect.center(), self.mic.is_some());
-                    ui.label(RichText::new("Como posso ajudar?").size(29.).strong());
-                    if let Some(folder) = &chat.folder {
-                        ui.colored_label(MUTED, folder.display().to_string());
-                    }
-                });
+            if empty {
+                let rect = ui.max_rect();
+                let center = pos2(rect.center().x, rect.top() + h - (h * 0.5).min(76.));
+                self.fox.draw(ui, center, 100., 0);
             }
             for m in &chat.messages {
                 if m.mine {
                     ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                        card(SEL, 16, 15).show(ui, |ui| {
+                        card(SEL, 12, 10).show(ui, |ui| {
                             ui.set_max_width(ui.available_width() * 0.76);
-                            ui.add(Label::new(&m.text).wrap());
+                            ui.add(Label::new(RichText::new(&m.text).size(15.)).wrap());
                         });
                     });
                 } else {
-                    ui.colored_label(PEACH, RichText::new("Sara").strong());
-                    ui.add(Label::new(&m.text).wrap());
+                    transcript::reply(ui, &m.text);
                 }
-                ui.add_space(16.);
+                ui.add_space(11.);
+            }
+            if let Some(status) = chat.working {
+                ui.colored_label(PEACH, RichText::new(status).strong());
             }
         });
-        card(Color32::from_rgb(48, 49, 56), 24, 16)
-            .stroke(Stroke::new(1_f32, Color32::from_gray(74)))
+        card(CARD, 12, 8)
+            .stroke(Stroke::new(1_f32, Color32::from_gray(58)))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                if let Some(a) = &self.attachment {
+                if let Some(a) = &self.data.chats[id].attachment {
                     let name = short(&a.file_name().unwrap_or_default().to_string_lossy(), 44);
                     if ui.button(format!("{name}   ×")).clicked() {
-                        self.attachment = None
+                        self.data.chats[id].attachment = None
                     }
                 }
-                let ready = self.mic.is_none() && self.working.is_none();
+                let ready = self.mic.is_none() && self.data.chats[id].working.is_none();
                 let enter = ready
-                    && ui.memory(|m| m.has_focus(Id::new("draft")))
+                    && ui.memory(|m| m.has_focus(Id::new(("draft", id))))
                     && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
                 ScrollArea::vertical()
                     .id_salt("edit")
-                    .max_height(48.)
+                    .min_scrolled_height(23.)
+                    .max_height(25.)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.add(
-                            TextEdit::multiline(&mut self.draft)
-                                .id(Id::new("draft"))
-                                .hint_text("Peça qualquer coisa")
+                            TextEdit::multiline(&mut self.data.chats[id].draft)
+                                .id(Id::new(("draft", id)))
+                                .hint_text("Pergunte qualquer coisa")
                                 .frame(Frame::NONE)
                                 .desired_width(f32::INFINITY)
-                                .desired_rows(2),
+                                .desired_rows(1),
                         );
                     });
                 ui.horizontal(|ui| {
-                    if tool(ui, Icon::Attach, "Anexar texto") {
-                        self.attachment = rfd::FileDialog::new()
+                    if tool(ui, Icon::Plus, "Anexar texto") {
+                        self.data.chats[id].attachment = rfd::FileDialog::new()
                             .add_filter("Texto", &["txt", "md", "rs", "json", "csv", "toml"])
                             .pick_file();
                     }
                     let small = ui.available_width() < 595.;
-                    if ui
-                        .add(
-                            Button::new(
-                                RichText::new(if small {
-                                    "Acesso"
-                                } else {
-                                    MODES[self.data.approval]
-                                })
-                                .color(PEACH),
+                    self.model_picker(ui, small);
+                    if ui.available_width() > 265.
+                        && ui
+                            .add(
+                                Button::new(
+                                    RichText::new(if small {
+                                        "Acesso"
+                                    } else {
+                                        MODES[self.data.approval]
+                                    })
+                                    .color(MUTED),
+                                )
+                                .frame(false),
                             )
-                            .frame(false),
-                        )
-                        .clicked()
+                            .clicked()
                     {
                         self.page = Page::Settings;
                         self.section = 2
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let (rect, button) = ui.allocate_exact_size(
-                            Vec2::splat(42.),
+                            Vec2::splat(28.),
                             if ready {
                                 Sense::click()
                             } else {
                                 Sense::hover()
                             },
                         );
-                        let color = if !ready {
-                            Color32::from_rgb(58, 79, 122)
+                        let color = if !ready
+                            || self.data.chats[id].draft.trim().is_empty()
+                                && self.data.chats[id].attachment.is_none()
+                        {
+                            Color32::from_gray(69)
                         } else if button.hovered() {
                             Color32::from_rgb(74, 142, 255)
                         } else {
                             BLUE
                         };
-                        ui.painter().circle_filled(rect.center(), 21., color);
+                        ui.painter().rect_filled(rect, 7, color);
                         Icon::Send.draw(
                             ui.painter(),
                             rect.center(),
-                            24.,
-                            if ready {
-                                Color32::WHITE
-                            } else {
-                                Color32::from_rgb(174, 199, 243)
-                            },
+                            18.,
+                            if ready { Color32::WHITE } else { MUTED },
                         );
                         let send = button
                             .on_hover_cursor(if ready {
@@ -448,54 +771,34 @@ impl Pet {
                         ) {
                             self.record(ctx)
                         }
-                        let mut choice = None;
-                        ComboBox::from_id_salt("model")
-                            .width(if small { 118. } else { 212. })
-                            .selected_text(if self.data.model.is_empty() {
-                                "Escolher modelo".to_owned()
-                            } else {
-                                short(&self.data.model, if small { 10 } else { 22 })
-                            })
-                            .show_ui(ui, |ui| {
-                                for (i, p) in self
-                                    .data
-                                    .providers
-                                    .iter()
-                                    .enumerate()
-                                    .filter(|(_, p)| p.ready())
-                                {
-                                    ui.colored_label(PEACH, &p.name);
-                                    for m in &p.enabled {
-                                        if ui
-                                            .selectable_label(
-                                                i == self.data.active && m == &self.data.model,
-                                                m,
-                                            )
-                                            .clicked()
-                                        {
-                                            choice = Some((i, m.clone()))
-                                        }
-                                    }
-                                }
-                                if ui.button("Configurar provedores").clicked() {
-                                    self.page = Page::Settings;
-                                    self.section = 1
-                                }
-                            });
-                        if let Some((i, m)) = choice {
-                            self.data.active = i;
-                            self.data.model = m;
-                            self.save()
-                        }
                     });
                 });
             });
-        let status = if self.status().is_empty() {
-            "Pronta"
-        } else {
-            self.status()
-        };
-        ui.colored_label(MUTED, RichText::new(status).size(15.));
+        ui.horizontal(|ui| {
+            let (icon, _) = ui.allocate_exact_size(Vec2::splat(18.), Sense::hover());
+            Icon::Folder.draw(ui.painter(), icon.center(), 18., MUTED);
+            let folder = self.data.chats[id].folder.as_deref();
+            let name = folder
+                .and_then(|p| p.file_name())
+                .and_then(|v| v.to_str())
+                .unwrap_or("Escolher pasta");
+            let path = folder.map(|p| p.display().to_string()).unwrap_or_default();
+            if ui
+                .add(Button::new(RichText::new(short(name, 22)).color(MUTED)).frame(false))
+                .clicked()
+            {
+                self.folder();
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let text = if self.status().is_empty() {
+                    &path
+                } else {
+                    self.status()
+                };
+                ui.add(Label::new(RichText::new(text).size(15.).color(MUTED)).truncate())
+                    .on_hover_text(text);
+            });
+        });
     }
 }
 #[cfg(test)]
@@ -529,19 +832,103 @@ mod tests {
         }
     }
     #[test]
+    fn picker_filter_and_close() {
+        let ctx = Context::default();
+        let mut app = Pet::new(&ctx, Data::default());
+        app.data.providers[app.data.active]
+            .enabled
+            .push("qwen3:8b".into());
+        let size = vec2(1280., 720.);
+        for _ in 0..3 {
+            render(&ctx, &mut app, size, vec![]);
+        }
+        let point = |key| ctx.data(|d| d.get_temp::<Pos2>(key)).unwrap();
+        click(&ctx, &mut app, point(Id::new(("trigger", "model"))));
+        for _ in 0..12 {
+            render(&ctx, &mut app, size, vec![]);
+        }
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<String>(Id::new("picker-active")))
+                .as_deref(),
+            Some("model")
+        );
+        render(&ctx, &mut app, size, vec![egui::Event::Text("qwen".into())]);
+        for _ in 0..3 {
+            render(&ctx, &mut app, size, vec![]);
+        }
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<String>(Id::new("model-query")))
+                .as_deref(),
+            Some("qwen")
+        );
+        click(&ctx, &mut app, point(Id::new(("item", "qwen3:8b"))));
+        assert_eq!(app.data.model, "qwen3:8b");
+        assert!(
+            ctx.data(|d| d.get_temp::<String>(Id::new("picker-active")))
+                .is_none()
+        );
+        for _ in 0..12 {
+            render(&ctx, &mut app, size, vec![]);
+        }
+    }
+    #[test]
     fn render_icon_previews() {
         use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
         use std::io::Write;
         let (w, h) = (1280usize, 720usize);
         for (name, page) in [
             ("chat", Page::Chat),
+            ("modelos", Page::Chat),
+            ("lista", Page::Settings),
+            ("conversa", Page::Chat),
             ("voz", Page::Settings),
             ("agenda", Page::Tasks),
+            ("dia", Page::Daily),
+            ("foco", Page::Daily),
+            ("notas", Page::Daily),
+            ("habitos", Page::Daily),
+            ("preferencias", Page::Settings),
+            ("raposa", Page::Settings),
             ("balao", Page::Chat),
         ] {
             let ctx = Context::default();
             let mut app = Pet::new(&ctx, Data::default());
             app.page = page;
+            if name == "modelos" {
+                let p = &mut app.data.providers[app.data.active];
+                p.enabled = vec!["llama3.2".into(), "qwen3:8b".into(), "mistral:7b".into()];
+                app.data.model = p.enabled[0].clone();
+                app.data.detail = Some(1);
+                app.data
+                    .recent_models
+                    .push((p.name.clone(), p.enabled[1].clone()));
+                ctx.data_mut(|d| d.insert_temp(Id::new("picker-active"), "model".to_string()));
+            }
+            if name == "lista" {
+                app.section = 6;
+                ctx.data_mut(|d| d.insert_temp(Id::new("picker-active"), "Frequência".to_string()));
+            }
+            if name == "chat" {
+                app.data.chats.push(Chat::default());
+                app.data.tabs.push(1);
+                app.data.current = 1;
+            }
+            if name == "conversa" {
+                app.sidebar = true;
+                let messages = &mut app.data.chats[0].messages;
+                messages.push(Message {
+                    mine: true,
+                    text: "Você pode criar um lembrete para amanhã às nove horas para beber água?"
+                        .into(),
+                });
+                messages.push(Message {
+                    mine: false,
+                    text: "Lembrete criado • Amanhã às 09:00 • Beber água".into(),
+                });
+            }
+            if name == "conversa" {
+                app.data.chats[0].messages.push(Message{mine:false,text:"## Agenda de amanhã\n- **09:00** · Beber água\n- **10:30** · Reunião de equipe\n\nVocê pode alterar os horários em `Minhas tarefas`.".into()});
+            }
             if name == "agenda" {
                 app.planner.preview();
                 for sample in [
@@ -553,7 +940,28 @@ mod tests {
                         .push(agenda::parse(sample, agenda::now()).unwrap().unwrap())
                 }
             }
-            app.section = 3;
+            app.section = match name {
+                "preferencias" => 5,
+                "raposa" | "lista" => 6,
+                _ => 3,
+            };
+            if app.page == Page::Daily {
+                app.dashboard.tab = match name {
+                    "foco" => 1,
+                    "notas" => 2,
+                    "habitos" => 3,
+                    _ => 0,
+                };
+                for phrase in [
+                    "Crie um hábito de caminhar às oito horas",
+                    "Anote comprar café na categoria Mercado",
+                    "Inicie um Pomodoro",
+                    "Agende um compromisso com Ana amanhã às 15h",
+                    "Crie uma tarefa de revisar relatório com prioridade alta",
+                ] {
+                    commands::run(&mut app.data, phrase, agenda::now());
+                }
+            }
             let mut pixels = vec![[0u8; 4]; w * h];
             let mut renderer = EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false);
             for _ in 0..3 {
@@ -578,7 +986,22 @@ mod tests {
                     out.pixels_per_point,
                 );
             }
-            assert!(pixels.iter().filter(|c| c[2] > 200).count() > 500);
+            assert!(
+                pixels.iter().filter(|c| c[2] > 125).count() > 500,
+                "Sem contraste em {name}"
+            );
+            assert!(
+                pixels.iter().any(|c| c[2] > 220),
+                "Sem texto claro em {name}"
+            );
+            if name != "balao" {
+                assert!(
+                    pixels.iter().all(|px| px[3] == 255),
+                    "Transparência em {name}"
+                );
+                let bottom = &pixels[(h - 1) * w..];
+                assert_eq!(bottom[w - 1], bottom[w / 2], "Moldura em {name}");
+            }
             std::fs::create_dir_all("target/previews").unwrap();
             let mut f = std::fs::File::create(format!("target/previews/{name}.bmp")).unwrap();
             f.write_all(b"BM").unwrap();
@@ -607,27 +1030,28 @@ mod tests {
         let ctx = Context::default();
         let mut app = Pet::new(&ctx, Data::default());
         app.page = Page::Tasks;
+        app.sidebar = true;
         let size = vec2(1280., 720.);
         render(&ctx, &mut app, size, vec![]);
-        click(&ctx, &mut app, pos2(627., 110.));
-        click(&ctx, &mut app, pos2(485., 267.));
-        click(&ctx, &mut app, pos2(831., 111.));
-        click(&ctx, &mut app, pos2(754., 157.));
+        click(&ctx, &mut app, pos2(607., 98.));
+        click(&ctx, &mut app, pos2(465., 255.));
+        click(&ctx, &mut app, pos2(811., 99.));
+        click(&ctx, &mut app, pos2(734., 145.));
         render(
             &ctx,
             &mut app,
             size,
             vec![egui::Event::Text("Regar plantas".into())],
         );
-        click(&ctx, &mut app, pos2(837., 204.));
+        click(&ctx, &mut app, pos2(817., 192.));
         render(
             &ctx,
             &mut app,
             size,
             vec![egui::Event::Text("11:35".into())],
         );
-        click(&ctx, &mut app, pos2(891., 252.));
-        click(&ctx, &mut app, pos2(933., 207.));
+        click(&ctx, &mut app, pos2(871., 240.));
+        click(&ctx, &mut app, pos2(913., 195.));
         let t = &app.data.tasks[0];
         assert_eq!(t.repeat, agenda::Repeat::Daily);
         assert_eq!(t.title, "Regar plantas");
@@ -635,9 +1059,9 @@ mod tests {
         assert_eq!(t.time, agenda::clock("11:35"));
         assert!(t.due().unwrap() > agenda::now());
         assert_eq!(Data::load().unwrap().tasks[0].title, t.title);
-        click(&ctx, &mut app, pos2(698., 362.));
+        click(&ctx, &mut app, pos2(678., 350.));
         assert!(app.data.tasks[0].done);
-        click(&ctx, &mut app, pos2(1166., 372.));
+        click(&ctx, &mut app, pos2(1146., 360.));
         assert!(app.data.tasks.is_empty());
         std::fs::remove_file(Data::path().unwrap()).unwrap();
     }
@@ -645,10 +1069,11 @@ mod tests {
     fn sidebar_navigation() {
         let ctx = Context::default();
         let mut app = Pet::new(&ctx, Data::default());
+        app.sidebar = true;
         render(&ctx, &mut app, vec2(1280., 720.), vec![]);
         for (y, page) in [
-            (166., Page::History),
-            (217., Page::Tasks),
+            (116., Page::History),
+            (154., Page::Tasks),
             (678., Page::Settings),
         ] {
             click(&ctx, &mut app, pos2(102., y));
@@ -713,7 +1138,47 @@ mod tests {
         }
     }
     #[test]
-    fn composer_at_bottom() {
+    fn window_actions_save_and_exit_only_on_close() {
+        let ctx = Context::default();
+        let mut app = Pet::new(&ctx, Data::default());
+        app.full = true;
+        app.data.chats[0].draft = "rascunho".into();
+        render(&ctx, &mut app, vec2(1280., 720.), vec![]);
+        click(&ctx, &mut app, pos2(1227., 21.));
+        assert!(!app.full && !app.finished());
+        assert_eq!(Data::load().unwrap().chats[0].draft, "rascunho");
+        app.full = true;
+        app.data.chats[0].draft = "salvo ao sair".into();
+        click(&ctx, &mut app, pos2(1260., 21.));
+        assert!(app.finished());
+        assert_eq!(Data::load().unwrap().chats[0].draft, "salvo ao sair");
+        std::fs::remove_file(Data::path().unwrap()).unwrap();
+    }
+    #[test]
+    fn session_lifecycle() {
+        let ctx = Context::default();
+        let mut app = Pet::new(&ctx, Data::default());
+        app.data.chats[0].draft = "primeiro".into();
+        render(&ctx, &mut app, vec2(1280., 720.), vec![]);
+        click(&ctx, &mut app, pos2(391., 21.));
+        assert_eq!(app.data.tabs, vec![0, 1]);
+        app.data.chats[1].draft = "segundo".into();
+        render(&ctx, &mut app, vec2(1280., 720.), vec![]);
+        click(&ctx, &mut app, pos2(590., 21.));
+        assert_eq!(app.data.current, 0);
+        assert_eq!(app.data.chats[0].draft, "primeiro");
+        app.chat(1);
+        let saved = Data::load().unwrap();
+        assert_eq!(saved.tabs, vec![0, 1]);
+        assert_eq!(saved.chats[1].draft, "segundo");
+        app.close_tab(1);
+        app.close_tab(0);
+        assert_eq!(app.data.tabs.len(), 1);
+        assert!(app.data.chats[app.data.current].draft.is_empty());
+        std::fs::remove_file(Data::path().unwrap()).unwrap();
+    }
+    #[test]
+    fn composer_position() {
         let ctx = Context::default();
         let mut app = Pet::new(&ctx, Data::default());
         for size in [vec2(1280., 720.), vec2(1920., 1080.), vec2(1024., 640.)] {
@@ -740,16 +1205,13 @@ mod tests {
                             })
                             .unwrap_or_else(|| panic!("Texto não encontrado: {needle}"))
                     };
-                    let edit = y("Peça qualquer coisa");
-                    assert!(edit > size.y - 200. && y("Pronta") < size.y - 10.);
-                    assert!(
-                        y(if filled {
-                            "Teste de mensagem"
-                        } else {
-                            "Como posso ajudar?"
-                        }) + 40.
-                            < edit
-                    );
+                    let edit = y("Pergunte qualquer coisa");
+                    if filled {
+                        assert!(edit > size.y - 210. && y("Teste de mensagem") + 40. < edit);
+                    } else {
+                        assert!((edit - size.y * 0.5).abs() < 70.);
+                    }
+                    assert!(y("Escolher pasta") < size.y - 5. || sidebar);
                 }
             }
         }

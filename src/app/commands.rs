@@ -6,18 +6,25 @@ use super::{
 use chrono::NaiveDateTime;
 
 pub(super) fn fold(s: &str) -> String {
-    s.to_lowercase()
-        .replace(['ã', 'â', 'á', 'à'], "a")
-        .replace(['é', 'ê'], "e")
-        .replace('í', "i")
-        .replace(['ó', 'ô', 'õ'], "o")
-        .replace('ú', "u")
-        .replace('ç', "c")
+    let mut result = String::with_capacity(s.len());
+    for c in s.chars().flat_map(char::to_lowercase) {
+        result.push(match c {
+            'ã' | 'â' | 'á' | 'à' => 'a',
+            'é' | 'ê' => 'e',
+            'í' => 'i',
+            'ó' | 'ô' | 'õ' => 'o',
+            'ú' => 'u',
+            'ç' => 'c',
+            other => other,
+        });
+    }
+    result
 }
 fn split<'a>(text: &'a str, pattern: &str) -> Option<(&'a str, &'a str)> {
-    let pos = fold(text).find(pattern)?;
+    let normalized = fold(text);
+    let pos = normalized.find(pattern)?;
     let mut it = text.char_indices();
-    let start = it.nth(fold(text).get(..pos)?.chars().count())?.0;
+    let start = it.nth(normalized.get(..pos)?.chars().count())?.0;
     let end = text[start..]
         .char_indices()
         .nth(pattern.chars().count())
@@ -25,16 +32,20 @@ fn split<'a>(text: &'a str, pattern: &str) -> Option<(&'a str, &'a str)> {
     Some((text[..start].trim(), text[end..].trim()))
 }
 fn seconds(s: &str) -> Option<i64> {
-    let words: Vec<_> = s.split_whitespace().collect();
-    for pair in words.windows(2) {
-        if let Some(n) = agenda::number(pair[0]) {
-            let scale = match pair[1] {
+    let words = s.split_whitespace();
+    for (value, unit) in words.clone().zip(words.skip(1)) {
+        if let Some(n) = agenda::number(value) {
+            let scale = match unit {
                 "segundo" | "segundos" | "s" => 1,
                 "minuto" | "minutos" | "min" => 60,
                 "hora" | "horas" => 3600,
                 _ => continue,
             };
-            return Some(i64::from(n) * scale);
+            return Some(if value == "meia" && scale == 3600 {
+                1800
+            } else {
+                i64::from(n) * scale
+            });
         }
     }
     None
@@ -67,6 +78,7 @@ pub fn run(data: &mut Data, text: &str, now: NaiveDateTime) -> Option<String> {
         return None;
     }
     let mut raw = text.trim().trim_end_matches(['.', '?', '!']);
+    let mut key = fold(raw);
     for prefix in [
         "oi",
         "sara",
@@ -80,19 +92,21 @@ pub fn run(data: &mut Data, text: &str, now: NaiveDateTime) -> Option<String> {
         "mostra",
         "o",
     ] {
-        if fold(raw)
-            .trim_start_matches(' ')
-            .starts_with(&format!("{prefix} "))
-            || fold(raw).starts_with(&format!("{prefix},"))
+        if key
+            .strip_prefix(prefix)
+            .is_some_and(|tail| tail.starts_with([' ', ',']))
         {
-            raw = after_words(raw, prefix.split_whitespace().count());
+            let n = prefix.split_whitespace().count();
+            raw = after_words(raw, n);
+            let consumed = key.len() - after_words(&key, n).len();
+            key.drain(..consumed);
         }
     }
     // Whisper sometimes splits “anote” into “a nota” before a category.
-    if fold(raw).starts_with("a nota ") && fold(raw).contains(" na categoria ") {
+    if key.starts_with("a nota ") && key.contains(" na categoria ") {
         raw = after_words(raw, 1);
+        key.drain(..2);
     }
-    let mut key = fold(raw);
     let today = now.date();
     let daily = &mut data.daily;
     if matches!(
@@ -478,4 +492,28 @@ pub fn run(data: &mut Data, text: &str, now: NaiveDateTime) -> Option<String> {
     let reply = format!("{} • {} • {}", kind.label(), task.title, task.when());
     data.tasks.push(task);
     Some(reply)
+}
+#[test]
+#[ignore = "medição local"]
+fn medir_comandos() {
+    let mut d = Data::default();
+    let at = agenda::now();
+    for _ in 0..5 {
+        let t = std::time::Instant::now();
+        for _ in 0..10000 {
+            for s in [
+                "Sara, me lembre de beber água daqui a dez minutos.",
+                "Crie uma tarefa para comprar pão amanhã.",
+                "Qual é a capital do Brasil?",
+            ] {
+                let _ = std::hint::black_box(run(&mut d, std::hint::black_box(s), at));
+            }
+        }
+        println!("comandos {:?}", t.elapsed());
+    }
+}
+
+#[test]
+fn half_hour_timer() {
+    assert_eq!(seconds("temporizador de meia hora"), Some(1800));
 }

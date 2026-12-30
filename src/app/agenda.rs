@@ -248,19 +248,13 @@ fn parse_request(text: &str, now: NaiveDateTime) -> Option<Parsed> {
         .map(|s| s.trim_matches([',', '.', '!', '?', ';', '"', '“', '”']))
         .filter(|s| !s.is_empty())
         .collect();
-    let words: Vec<_> = raw
-        .iter()
-        .map(|s| {
-            s.trim_end_matches(':')
-                .to_lowercase()
-                .replace(['á', 'ã', 'à', 'â'], "a")
-                .replace(['ê', 'é'], "e")
-                .replace('í', "i")
-                .replace(['ó', 'õ', 'ô'], "o")
-                .replace('ç', "c")
-        })
+    let normalized = super::commands::fold(text);
+    let mut w: Vec<_> = normalized
+        .split_whitespace()
+        .map(|s| s.trim_matches([',', '.', '!', '?', ';', '"', '“', '”']))
+        .filter(|s| !s.is_empty())
+        .map(|s| s.trim_end_matches(':'))
         .collect();
-    let mut w: Vec<_> = words.iter().map(String::as_str).collect();
     let mut start = 0;
     loop {
         start += match &w[start..] {
@@ -333,8 +327,7 @@ fn parse_request(text: &str, now: NaiveDateTime) -> Option<Parsed> {
     if matches!(&w[offset..], ["para" | "pra", "mim", ..]) {
         offset += 2;
     }
-    w.drain(..offset);
-    Some(details(&raw[offset..], &w, now, reminder))
+    Some(details(&raw[offset..w.len()], &w[offset..], now, reminder))
 }
 fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Parsed {
     let today = now.date();
@@ -344,6 +337,7 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
     let mut weekday = false;
     let mut week_duration = false;
     let mut relative = None;
+    let mut relative_day = false;
     let mut title = Vec::new();
     let mut i = 0;
     while i < w.len() {
@@ -428,7 +422,15 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
                 && number(get(1)).is_some()
                 && matches!(
                     get(2),
-                    "minutos" | "minuto" | "horas" | "hora" | "segundos" | "segundo" | "min"
+                    "minutos"
+                        | "minuto"
+                        | "horas"
+                        | "hora"
+                        | "segundos"
+                        | "segundo"
+                        | "min"
+                        | "dia"
+                        | "dias"
                 )
         {
             let pos = if word == "daqui" && matches!(get(1), "a" | "ha") {
@@ -448,7 +450,15 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
             if secs == 0 || secs > 366 * 86400 {
                 return Err(HELP);
             }
-            relative = Some(now + TimeDelta::seconds(secs));
+            if relative.is_some() {
+                return Err(HELP);
+            }
+            if matches!(get(pos + 1), "dia" | "dias") && day.is_none() {
+                day = Some(today + TimeDelta::days(n));
+                relative_day = true;
+            } else {
+                relative = Some(now + TimeDelta::seconds(secs));
+            }
             len = pos + 2;
         } else if word == "a" && get(1) == "manha" && day.is_none() && i + 2 == w.len() {
             // O reconhecimento pode separar "amanhã" em "a manhã".
@@ -540,6 +550,9 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
             return Err("Quer um aviso diário por sete dias ou um aviso semanal?");
         }
         repeat = Repeat::Daily;
+    }
+    if relative_day && time.is_none() {
+        time = Some(now.time());
     }
     if let Some(d) = relative {
         if day.is_some() || time.is_some() {
@@ -886,5 +899,109 @@ mod tests {
         let _ = ctx.run_ui(Default::default(), |ui| app.update(ui));
         assert_eq!(app.alert, None);
         std::fs::remove_file(Data::path().unwrap()).unwrap();
+    }
+}
+#[cfg(test)]
+#[test]
+#[ignore = "medição local"]
+fn medir_agenda() {
+    use std::{hint::black_box, time::Instant};
+    let at = NaiveDate::from_ymd_opt(2026, 12, 30)
+        .unwrap()
+        .and_hms_opt(10, 0, 0)
+        .unwrap();
+    let tasks: Vec<_> = (0..1000)
+        .map(|i| Task {
+            day: Some(at.date() + TimeDelta::days(i - 900)),
+            done: i % 3 == 0,
+            ..Default::default()
+        })
+        .collect();
+    for _ in 0..5 {
+        let t = Instant::now();
+        for _ in 0..10000 {
+            for s in [
+                "Sara, me lembre de beber água daqui a dez minutos.",
+                "Crie uma tarefa para comprar pão amanhã.",
+                "Me lembre de caminhar toda terça às 8h",
+            ] {
+                let _ = black_box(parse(black_box(s), at));
+            }
+        }
+        let p = t.elapsed();
+        let t = Instant::now();
+        for _ in 0..1000 {
+            black_box(calendar_days(black_box(&tasks), at.date()));
+        }
+        println!("pedidos {:?} calendario {:?}", p, t.elapsed());
+    }
+}
+pub fn calendar_days(tasks: &[Task], start: NaiveDate) -> [bool; 42] {
+    let mut days = [false; 42];
+    for task in tasks {
+        if task.done {
+            continue;
+        }
+        let Some(first) = task.day else { continue };
+        let mut offset = (first - start).num_days();
+        let end = task.until.map_or(41, |d| (d - start).num_days().min(41));
+        if let Some(step) = task.repeat.days() {
+            if offset < 0 {
+                offset = offset.rem_euclid(step);
+            }
+            while offset <= end {
+                days[offset as usize] = true;
+                offset += step;
+            }
+        } else if (0..=end).contains(&offset) {
+            days[offset as usize] = true;
+        }
+    }
+    days
+}
+#[test]
+fn calendar_equivalence() {
+    let start = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+    for delta in -50..50 {
+        for repeat in [Repeat::Once, Repeat::Daily, Repeat::Weekly] {
+            for done in [false, true] {
+                for until in [
+                    None,
+                    Some(start + TimeDelta::days(16)),
+                    Some(start - TimeDelta::days(1)),
+                ] {
+                    let t = Task {
+                        day: Some(start + TimeDelta::days(delta)),
+                        repeat,
+                        done,
+                        until,
+                        ..Default::default()
+                    };
+                    let actual = calendar_days(std::slice::from_ref(&t), start);
+                    for (i, mark) in actual.iter().enumerate() {
+                        assert_eq!(*mark, !done && t.occurs(start + TimeDelta::days(i as i64)));
+                    }
+                }
+            }
+        }
+    }
+}
+#[test]
+fn relative_days() {
+    let at = NaiveDate::from_ymd_opt(2026, 12, 30)
+        .unwrap()
+        .and_hms_opt(11, 0, 0)
+        .unwrap();
+    for (phrase, hour) in [("em dois dias", 11), ("daqui a dois dias às 8h", 8)] {
+        let task = parse(&format!("Me lembre de comprar pão {phrase}"), at)
+            .unwrap()
+            .unwrap();
+        assert_eq!(task.title, "comprar pão");
+        assert_eq!(
+            task.due(),
+            NaiveDate::from_ymd_opt(2027, 1, 1)
+                .unwrap()
+                .and_hms_opt(hour, 0, 0)
+        );
     }
 }

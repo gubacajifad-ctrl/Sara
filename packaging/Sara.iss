@@ -1,5 +1,5 @@
 ﻿#ifndef Version
-#define Version "1.2.0"
+#define Version "1.2.1"
 #endif
 #define ModelHash GetSHA256OfFile(SourcePath + "\..\voz\modelos\base-q8.bin")
 [Setup]
@@ -53,7 +53,12 @@ Source: "..\target\setup\Sara.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Sara.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\voz\sara-voz.exe"; DestDir: "{app}\voz"; Flags: ignoreversion
 Source: "..\docs\LICENCAS-VOZ.txt"; DestDir: "{app}\voz"; Flags: ignoreversion
+#if FileExists(SourcePath + "\..\target\asr\bin\quantize.exe")
 Source: "..\target\asr\bin\quantize.exe"; Flags: dontcopy
+#else
+#define PrebuiltQ8
+Source: "..\voz\modelos\base-q8.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion
+#endif
 Source: "..\voz\modelos\tiny-q5.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion
 Source: "..\voz\modelos\base.bin"; DestDir: "{app}\voz\modelos"; Flags: ignoreversion; AfterInstall: PrepareModel
 [UninstallRun]
@@ -79,6 +84,9 @@ begin
   Dir := ExpandConstant('{app}\voz\modelos');
   Model := Dir + '\base-q8.bin';
   if FileExists(Model) and (CompareText(GetSHA256OfFile(Model), '{#ModelHash}') = 0) then exit;
+#ifdef PrebuiltQ8
+  RaiseException('Falha ao verificar o modelo de voz. Baixe o instalador novamente.');
+#else
   WizardForm.StatusLabel.Caption := 'Preparando o modelo de voz e verificando a integridade...';
   ExtractTemporaryFile('quantize.exe');
   Tmp := Dir + '\' + ExtractFileName(ExpandConstant('{tmp}')) + '-q8.tmp';
@@ -92,6 +100,7 @@ begin
   finally
     DeleteFile(Tmp);
   end;
+#endif
 end;
 
 function DesktopRequested: Boolean;

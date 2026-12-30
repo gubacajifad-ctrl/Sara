@@ -99,6 +99,7 @@ impl Planner {
                 MUTED,
             );
         }
+        let marked = agenda::calendar_days(tasks, start);
         for i in 0..42 {
             let day = start + TimeDelta::days(i);
             let c = r.min
@@ -135,7 +136,7 @@ impl Planner {
                 FontId::proportional(16.),
                 ink,
             );
-            if tasks.iter().any(|t| t.occurs(day) && !t.done) {
+            if marked[i as usize] {
                 p.circle_filled(c + vec2(0., 11.), 2.3, if selected { BG } else { PEACH });
             }
         }
@@ -398,6 +399,7 @@ impl Pet {
             "Todas as tarefas e lembretes".into()
         };
         ui.label(RichText::new(header).strong().size(19.));
+        let filter = a.list_filter.to_lowercase();
         let mut ids: Vec<_> = self
             .data
             .tasks
@@ -405,10 +407,7 @@ impl Pet {
             .enumerate()
             .filter(|(_, t)| {
                 !t.extra.kind.countdown()
-                    && t.extra
-                        .list
-                        .to_lowercase()
-                        .contains(&a.list_filter.to_lowercase())
+                    && (filter.is_empty() || t.extra.list.to_lowercase().contains(&filter))
             })
             .filter(|(_, t)| !a.filter || t.occurs(a.day))
             .map(|(i, _)| i)

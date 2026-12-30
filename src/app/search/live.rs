@@ -67,7 +67,7 @@ fn exchange(c: &Client, _: &str) -> Result<String> {
     Ok(answer(
         "USD/BRL",
         format!(
-            "US$ 1 = R$ {price} na compra. Último registro em {} (horário de Brasília). Não inclui tarifas de câmbio.",
+            "Dólar americano (US$ 1) = R$ {price} na compra. Último registro em {} (horário de Brasília). Não inclui tarifas de câmbio.",
             (stamp - chrono::Duration::hours(3)).format("%d/%m/%Y às %H:%M")
         ),
         url,

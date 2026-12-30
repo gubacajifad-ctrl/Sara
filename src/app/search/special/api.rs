@@ -595,6 +595,73 @@ fn institutional(c: &Client, src: Source, q: &str) -> Result<Vec<Record>> {
         })
         .copied()
         .unwrap_or(domains[0]);
+    // A biblioteca padrão do Python publica uma página por módulo.
+    // Aceita somente identificadores e páginas que realmente responderam.
+    if domain == "docs.python.org"
+        && let Some(module) = q.strip_prefix("python ")
+        && !module.is_empty()
+        && module.len() <= 64
+        && module
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        let mut pages = vec![format!("{module}.html")];
+        let mut records = Vec::new();
+        let mut index = 0;
+        while index < pages.len() && records.len() < 3 {
+            let url = format!("https://docs.python.org/3/library/{}", pages[index]);
+            index += 1;
+            let Ok(html) = get(c, &url, &[]) else {
+                continue;
+            };
+            let doc = scraper::Html::parse_document(&html);
+            let extract = |selector: &str| {
+                doc.select(&scraper::Selector::parse(selector).unwrap())
+                    .map(|el| el.text().collect::<String>())
+                    .find(|t| t.len() > 20)
+            };
+            let Some(title) = extract("title") else {
+                continue;
+            };
+            if index == 1 && !fold(&title).contains(module) {
+                continue;
+            }
+            if index == 1 {
+                let prefix = format!("{module}-");
+                for link in doc.select(&scraper::Selector::parse("a[href]").unwrap()) {
+                    let Some(path) = link.attr("href") else {
+                        continue;
+                    };
+                    let path = path.split('#').next().unwrap_or_default();
+                    if path.starts_with(&prefix)
+                        && path.ends_with(".html")
+                        && path
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+                        && !pages.iter().any(|p| p == path)
+                    {
+                        pages.push(path.to_owned());
+                        if pages.len() >= 4 {
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some(body) = extract("section p") {
+                let title = if index == 1 {
+                    title
+                } else {
+                    format!("{module} — {title}")
+                };
+                let mut row = record(src, &title, &url, &body, "");
+                row.kind = "Biblioteca padrão do Python".into();
+                records.push(row);
+            }
+        }
+        if !records.is_empty() {
+            return Ok(records);
+        }
+    }
     let mut out = vec![];
     for query in [format!("{q} site:{domain}"), q.to_owned()] {
         for h in web(c, &query).unwrap_or_default() {

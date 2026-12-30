@@ -276,10 +276,12 @@ impl Pet {
                 .desired_width(f32::INFINITY),
         );
         let mut remove = None;
+        let filter = page.filter.to_lowercase();
         for (i, n) in self.data.daily.notes.iter().enumerate().rev() {
-            if !format!("{} {}", n.group, n.text)
-                .to_lowercase()
-                .contains(&page.filter.to_lowercase())
+            if !filter.is_empty()
+                && !format!("{} {}", n.group, n.text)
+                    .to_lowercase()
+                    .contains(&filter)
             {
                 continue;
             }

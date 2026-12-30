@@ -286,8 +286,13 @@ pub(super) fn render(
             .count()
             >= 3
     {
-        "Encontrei documentos, mas não consegui verificar uma síntese em português com segurança."
-            .to_string()
+        let mut index = String::from(
+            "Não consegui confirmar uma síntese em português. Estes são os títulos originais das fontes encontradas.",
+        );
+        for (i, hit) in hits.iter().take(4).enumerate() {
+            index.push_str(&format!("\n• {} [{}]", plain(&hit.title, 160), i + 1));
+        }
+        index
     } else {
         brief
     };

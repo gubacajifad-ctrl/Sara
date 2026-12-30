@@ -26,7 +26,9 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Fox na versão 1.2.0
+## Fox na versão 1.2.1
+
+O calendário e os filtros fazem menos trabalho a cada atualização. A Sara entende “em dois dias” e “daqui a dois dias às 8h”, corrige o temporizador de meia hora e mantém as referências da pesquisa quando a síntese em português não está disponível.
 
 O chat reconhece perguntas como “Qual o clima agora em São João dos Patos?” e “Vai chover amanhã em Curitiba?”. A Fox consulta o [Open-Meteo](https://open-meteo.com/) diretamente e informa a hora local. Sem cidade explícita usa a cidade configurada no resumo diário ou pede uma localização. As condições atuais são estimativas meteorológicas. As capitais nacionais vêm do [IBGE](https://servicodados.ibge.gov.br/api/v1/paises/), tabela extraída em 29/12/2026 e incluída em `assets/capitais.tsv`.
 
@@ -103,7 +105,7 @@ O desenho em pixel art está em [art/src/main.rs](art/src/main.rs). A [folha de 
 
 Para redesenhar a folha e a prévia animada depois de editar a arte, execute `cargo run --manifest-path art/Cargo.toml --target-dir target/art` na raiz e recompile o aplicativo. A [prévia](assets/sara.gif) encurta a espera antes do sono.
 
-O pacote é para Windows 10 ou 11 x64 com suporte a AVX2, FMA, F16C e BMI2. O instalador ocupa 166 MB e inclui o Whisper. Ele prepara o modelo Equilibrada a partir do modelo Precisa durante a instalação e confere o SHA-256. Todos os três modos ficam disponíveis offline. Reserve cerca de 285 MB para a instalação, além do download e do espaço temporário. O executável não tem assinatura digital. Confira o hash com `Get-FileHash .\Sara-Setup.exe` e compare com **Sara-Setup.sha256** na página da versão.
+O pacote é para Windows 10 ou 11 x64 com suporte a AVX2, FMA, F16C e BMI2. O instalador inclui o Whisper e verifica o SHA-256 do modelo Equilibrada. Quando o quantizador não está disponível na compilação, o instalador inclui esse modelo já preparado. Todos os três modos ficam disponíveis offline. Reserve cerca de 285 MB para a instalação, além do download e do espaço temporário. O executável não tem assinatura digital. Confira o hash com `Get-FileHash .\Sara-Setup.exe` e compare com **Sara-Setup.sha256** na página da versão.
 
 A Sara fica em `%LOCALAPPDATA%\Programs\Sara` por padrão. Use **Alterar** para escolher outra pasta. A instalação é só para sua conta e dispensa administrador. Depois, abra a Sara pelo menu Iniciar ou pelo atalho e, se quiser, apague o instalador. A desinstalação em **Configurações → Aplicativos** mantém o histórico e as preferências.
 

@@ -24,6 +24,8 @@ struct Desktop {
     surface: Option<Surface>,
     next: Option<Instant>,
     cursor_check: Instant,
+    cursor_idle: u8,
+    last_cursor: Option<(i32, i32)>,
     error: Option<anyhow::Error>,
 }
 impl Desktop {
@@ -192,6 +194,17 @@ impl ApplicationHandler<()> for Desktop {
                     if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt) }
                         != 0
                     {
+                        // Slow down only after a second without pointer movement.
+                        let cursor = Some((pt.x, pt.y));
+                        self.cursor_idle = if cursor == self.last_cursor {
+                            self.cursor_idle.saturating_add(1)
+                        } else {
+                            0
+                        };
+                        self.last_cursor = cursor;
+                        if self.cursor_idle >= 12 {
+                            self.cursor_check = now + std::time::Duration::from_millis(250);
+                        }
                         let scale = window.scale_factor() as f32;
                         let dx = (pt.x - origin.x - window.inner_size().width as i32) as f32
                             / scale
@@ -244,6 +257,8 @@ pub fn run(data: Data) -> Result<()> {
         surface: None,
         next: None,
         cursor_check: Instant::now(),
+        cursor_idle: 0,
+        last_cursor: None,
         error: None,
     };
     #[cfg(test)]

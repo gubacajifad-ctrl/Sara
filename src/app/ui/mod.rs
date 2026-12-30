@@ -406,13 +406,13 @@ impl Pet {
     }
     fn history(&mut self, ui: &mut Ui, mini: bool) {
         let mut count = 0;
+        let q = self.history_search.to_lowercase();
         for i in (0..self.data.chats.len()).rev() {
             let chat = &self.data.chats[i];
             if chat.messages.is_empty() && chat.draft.is_empty() {
                 continue;
             }
-            if !mini && !self.history_search.is_empty() {
-                let q = self.history_search.to_lowercase();
+            if !mini && !q.is_empty() {
                 if !chat.draft.to_lowercase().contains(&q)
                     && !chat
                         .messages

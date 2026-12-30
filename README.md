@@ -1,10 +1,22 @@
-# Sara para Windows
+<p align="center">
+  <img src="assets/capa.svg" width="100%" alt="Sara — sua assistente de voz na área de trabalho para Windows 10 e 11 x64">
+</p>
 
-[**Baixar Sara-Setup.exe**](https://github.com/gubacajifad-ctrl/Sara/releases/latest/download/Sara-Setup.exe) · [Versões e SHA-256](https://github.com/gubacajifad-ctrl/Sara/releases) · [Sprites](assets/fox.png) · [Desempenho da voz](docs/voz-0.4.1.md)
+<p align="center">
+  Crie lembretes, organize tarefas e pesquise na web por voz ou texto.<br>
+  Desenvolvida em <strong>Rust</strong>, com transcrição local pelo <strong>Whisper</strong>.
+</p>
 
-A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como uma raposa em pixel art. A transcrição de voz roda localmente pelo Whisper.
+<p align="center">
+  <a href="https://github.com/gubacajifad-ctrl/Sara/releases/latest/download/Sara-Setup.exe"><img src="assets/baixar.svg" width="248" alt="Baixar Sara para Windows"></a>
+</p>
 
-![Animação da Sara](assets/sara.gif)
+<p align="center">
+  <a href="https://github.com/gubacajifad-ctrl/Sara/releases/latest">Notas da versão</a> &nbsp;·&nbsp;
+  <a href="https://github.com/gubacajifad-ctrl/Sara/releases/latest/download/Sara-Setup.sha256">SHA-256</a> &nbsp;·&nbsp;
+  <a href="assets/sara.gif">Ver animação</a> &nbsp;·&nbsp;
+  <a href="docs/voz-0.4.1.md">Testes de voz</a>
+</p>
 
 ![Chat da Sara](docs/chat.png)
 

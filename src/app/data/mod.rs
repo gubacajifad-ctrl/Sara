@@ -1,3 +1,13 @@
+pub(super) fn sensitive(value: &str) -> anyhow::Result<reqwest::header::HeaderValue> {
+    anyhow::ensure!(
+        !value.trim().is_empty() && value.len() <= 8192 && !value.chars().any(char::is_control),
+        "Formato de chave inválido."
+    );
+    let mut header = reqwest::header::HeaderValue::from_str(value.trim())
+        .map_err(|_| anyhow::anyhow!("Formato de chave inválido."))?;
+    header.set_sensitive(true);
+    Ok(header)
+}
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -1,0 +1,40 @@
+Como está o clima agora em São Luís, Maranhão?
+Qual é a previsão do tempo para amanhã em São Paulo?
+Qual é a cotação atual do dólar em relação ao real?
+Quais foram as principais notícias das últimas 24 horas no Brasil?
+Quais são as últimas notícias sobre inteligência artificial?
+Qual é a versão estável mais recente do Rust?
+Qual é o horário atual em Tóquio?
+Quais filmes estão em cartaz atualmente nos cinemas brasileiros?
+Quais foram os resultados mais recentes da Premier League?
+Quais feriados nacionais ocorrerão no Brasil no próximo ano?
+Encontre cinco projetos populares de pets virtuais no GitHub.
+Encontre projetos de agentes de IA atualizados nos últimos sete dias.
+Compare Rust, Go e Python para desenvolver aplicativos desktop.
+Encontre cinco ferramentas gratuitas de transcrição de áudio offline para Windows.
+Pesquise modelos recentes no Hugging Face que possam rodar com 8 GB de VRAM.
+Encontre bibliotecas Rust para reconhecimento de voz e compare suas funcionalidades.
+Analise o repositório https://github.com/RustXNG/RustXNG e explique sua arquitetura.
+Encontre ferramentas para reduzir o consumo de tokens de agentes de IA.
+Pesquise um problema conhecido do Windows relatado em fóruns e encontre soluções confiáveis.
+Compare dois softwares open source, considerando recursos, licença, manutenção e limitações.
+Pesquise destinos turísticos acessíveis no Nordeste brasileiro.
+Compare preços e especificações de três SSDs NVMe de 1 TB.
+Quais cursos gratuitos de programação oferecem certificados?
+Pesquise como funciona a reciclagem de baterias de lítio.
+Qual é a diferença entre energia solar e eólica em eficiência e custo?
+Pesquise a origem histórica da internet e seus principais acontecimentos.
+Compare métodos de aprendizagem de inglês para brasileiros.
+Pesquise a legislação brasileira atual sobre proteção de dados pessoais.
+Pesquise receitas econômicas utilizando arroz, ovos e legumes.
+Descubra por que ocorrem as auroras boreais e onde podem ser observadas.
+O que estudos científicos dizem sobre melhorar a qualidade do sono?
+Quais métodos de estudo apresentam melhores evidências científicas?
+O exercício físico pode melhorar a memória? Compare pesquisas e suas limitações.
+Quais são os efeitos do uso excessivo de redes sociais sobre a atenção?
+Existem evidências de que videogames melhoram habilidades cognitivas?
+Pesquise estudos recentes sobre agentes de IA capazes de se autoaperfeiçoar.
+Compare diferentes abordagens de memória de longo prazo em agentes de IA.
+Investigue pesquisas científicas com conclusões divergentes sobre produtividade e trabalho remoto.
+Verifique se o artigo DOI 10.1021/am300292v foi retratado.
+Pesquise as diretrizes sobre tratamentos comportamentais para insônia crônica em adultos e explique suas limitações para pessoas sem esse diagnóstico.

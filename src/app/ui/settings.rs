@@ -679,11 +679,12 @@ impl Pet {
                                     .margin(8),
                             );
                             ui.collapsing("Endereço e autenticação", |ui| {
-                                ui.add(
+                                ui.label("Alterar o endereço remove a chave anterior. Use HTTPS ou um servidor local.");
+                                if ui.add(
                                     TextEdit::singleline(&mut p.url)
                                         .desired_width(f32::INFINITY)
                                         .margin(7),
-                                );
+                                ).changed(){p.key.clear();}
                                 choose(
                                     ui,
                                     "Autenticação",

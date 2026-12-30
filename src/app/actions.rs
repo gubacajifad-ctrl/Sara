@@ -100,75 +100,250 @@ fn parse(text: &str) -> Option<(usize, &str)> {
         }
     }
     let f = super::commands::fold(t);
-    let news = [
-        "noticias",
-        "ultimas noticias",
-        "manchetes",
-        "novidades sobre",
-    ]
-    .iter()
-    .any(|s| f.starts_with(s));
-    let current = [
-        "hoje",
-        "atualmente",
-        "agora",
-        "mais recente",
-        "neste momento",
-        "atualizado",
-        "na internet",
-        " na web",
-    ]
-    .iter()
-    .any(|s| f.contains(s));
-    let question = [
-        "qual ",
-        "quais ",
-        "quando ",
-        "como esta ",
-        "quanto ",
-        "quem ",
-        "onde ",
-        "o que ",
-        "que horas ",
-        "cotacao ",
-        "preco ",
-    ]
-    .iter()
-    .any(|s| f.starts_with(s));
-    let personal = [
-        "meu ",
-        "minha ",
-        "meus ",
-        "minhas ",
-        "me lembre",
-        "me lembra",
-        "minha agenda",
-        "aqui no pc",
-    ]
-    .iter()
-    .any(|s| f.contains(s));
-    let fact = [
-        "quem foi ",
-        "qual a capital ",
-        "qual é a capital ",
-        "qual e a capital ",
-        "em que ano ",
-        "quando nasceu ",
-        "quem descobriu ",
-        "quem inventou ",
-        "qual o preco de ",
-        "quanto custa ",
-        "cotacao do ",
-        "cotacao da ",
-        "qual a previsao do tempo em ",
-    ]
-    .iter()
-    .any(|prefix| f.starts_with(prefix));
-    if explicit || (!personal && (news || fact || question && current)) {
+    if explicit
+        || ((needs_web(&f) || super::search::github_query(t)) && !text.contains("\n\nArquivo • "))
+    {
         Some((0, t))
     } else {
         None
     }
+}
+fn needs_web(f: &str) -> bool {
+    let f = [
+        "me diga ",
+        "me conte ",
+        "me fala ",
+        "me fale ",
+        "quero saber ",
+        "gostaria de saber ",
+        "sabe dizer ",
+        "voce sabe ",
+        "me explica ",
+    ]
+    .iter()
+    .find_map(|p| f.strip_prefix(p))
+    .unwrap_or(f);
+    let has = |terms: &[&str]| terms.iter().any(|s| f.contains(s));
+    let starts = |terms: &[&str]| terms.iter().any(|s| f.starts_with(s));
+    if has(&[
+        "sem internet",
+        "sem consulta",
+        "sem usar a internet",
+        "nao procure",
+        "nao consulte",
+        "nao busque",
+        "minha ",
+        "meu ",
+        "meus ",
+        "minhas ",
+        "me lembre",
+        "me lembra",
+        "me avise",
+        "me acorde",
+        "aqui no pc",
+        "senha",
+        "token ",
+        "chave api",
+        "cpf ",
+        "@",
+        "http://",
+        "https://",
+        ":\\",
+        "voce ",
+        "seu nome",
+        "sua idade",
+        "que horas sao",
+        "nosso chat",
+        "nossa conversa",
+    ]) || starts(&[
+        "anote ",
+        "anotar ",
+        "crie ",
+        "criar ",
+        "marque ",
+        "agende ",
+        "abra ",
+        "abrir ",
+        "inicie ",
+        "adicione ",
+        "liste ",
+        "lembrete ",
+        "tarefa ",
+        "escreva ",
+        "traduza ",
+        "reescreva ",
+        "resuma ",
+        "corrija ",
+        "gere ",
+        "invente ",
+        "calcule ",
+        "conte uma ",
+        "como vai",
+        "como esta o seu",
+        "como esta a sua",
+        "qual e o seu",
+        "qual seu",
+        "o que posso",
+        "o que devo",
+        "como eu ",
+    ]) {
+        return false;
+    }
+    if f.starts_with("encontre ")
+        || f.contains("cursos gratuitos")
+        || (f.contains("custo") && f.contains("eficiencia"))
+        || super::search::complex(f)
+        || super::search::direct::weather(f)
+        || f.contains("capital ")
+        || super::search::specialist_query(f)
+    {
+        return true;
+    }
+    let timely = has(&[
+        "hoje",
+        "agora",
+        "ontem",
+        "amanha",
+        "neste momento",
+        "essa semana",
+        "atual",
+        "mais recente",
+        "ultim",
+        "novo lancamento",
+        "proximo jogo",
+        "novidades",
+        "ainda esta",
+        "ainda e ",
+        "este ano",
+        "esta semana",
+        "na internet",
+        "na web",
+    ]);
+    let topic = has(&[
+        "noticias",
+        "manchetes",
+        "cotacao",
+        "placar",
+        "previsao do tempo",
+        "preco do ",
+        "preco da ",
+        "resultado do jogo",
+        "taxa selic",
+        "lancamento do ",
+        "lancamento da ",
+        "dolar",
+        "bitcoin",
+        "campeonato",
+        "vai chover",
+        "temperatura em ",
+        "versao do ",
+        "versao da ",
+        "eleicoes",
+        "proximos shows",
+        "horario de funcionamento",
+    ]);
+    let question = starts(&[
+        "qual ",
+        "quais ",
+        "quando ",
+        "como esta ",
+        "como ficou ",
+        "quanto ",
+        "quantos ",
+        "quantas ",
+        "quem ",
+        "onde ",
+        "o que ",
+        "que horas ",
+        "em que ",
+        "por que ",
+        "ja saiu ",
+        "vai ter ",
+        "tem ",
+        "vai ",
+        "saiu ",
+        "e verdade que ",
+    ]);
+    let fact = starts(&[
+        "encontre ",
+        "descubra ",
+        "quais cursos ",
+        "qual e a diferenca ",
+        "quais feriados ",
+        "quais sao os efeitos ",
+        "existem evidencias ",
+        "verifique se o artigo ",
+        "compare ",
+        "comparar ",
+        "comparacao entre ",
+        "qual a diferenca entre ",
+        "diferenca entre ",
+        "qual e melhor ",
+        "analise ",
+        "investigue ",
+        "quem foi ",
+        "quem e ",
+        "quem sao ",
+        "quem ganhou ",
+        "quem venceu ",
+        "quem descobriu ",
+        "quem inventou ",
+        "quem criou ",
+        "quem fundou ",
+        "quem escreveu ",
+        "qual a capital ",
+        "qual e a capital ",
+        "qual e a populacao ",
+        "qual a populacao ",
+        "em que ano ",
+        "quando nasceu ",
+        "quando foi ",
+        "quando sera ",
+        "quando sai ",
+        "quando comeca ",
+        "quanto custa ",
+        "quanto vale ",
+        "onde fica ",
+        "onde nasceu ",
+        "onde assistir ",
+        "onde comprar ",
+        "quantos habitantes ",
+        "o que aconteceu ",
+        "o que mudou ",
+        "e verdade que ",
+        "quais sao os sintomas ",
+        "biografia de ",
+        "fale sobre ",
+        "o que e ",
+        "como funciona o ",
+        "como funciona a ",
+    ]);
+    has(&[
+        " vs ",
+        " versus ",
+        " vs. ",
+        " no github",
+        " do github",
+        "pesquisa aprofundada",
+    ]) || fact
+        || question && timely
+        || topic
+            && (timely
+                || question
+                || starts(&[
+                    "noticias",
+                    "manchetes",
+                    "cotacao",
+                    "previsao",
+                    "preco",
+                    "resultado",
+                    "vai chover",
+                    "placar",
+                    "taxa selic",
+                    "temperatura",
+                    "novidades",
+                ]))
+        || starts(&["novidades sobre ", "ultimas noticias "])
 }
 fn strip<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
     if !s.get(..prefix.len())?.to_lowercase().eq(prefix) {
@@ -212,7 +387,7 @@ pub fn run(d: &Data, text: &str) -> Result<Option<Action>> {
             .set_description(format!(
                 "{}\n{}",
                 if id == 0 && d.allowed[1] {
-                    "Pesquisar na web (Bing RSS, Google Notícias ou Wikipédia)"
+                    "Consultar fontes públicas na internet"
                 } else {
                     NAMES[id]
                 },
@@ -287,6 +462,34 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+    #[test]
+    fn automatic_queries() {
+        for q in [
+            "Fox, quem ganhou o campeonato ontem?",
+            "Quem é o presidente do Brasil?",
+            "Vai chover em Curitiba amanhã?",
+            "Quando sai o próximo jogo?",
+            "Como ficou o placar?",
+            "Me diga qual a versão atual do Rust",
+            "O que é fotossíntese?",
+            "Quanto custa um PS5?",
+        ] {
+            assert!(parse(q).is_some(), "{q}");
+        }
+        for q in [
+            "O que tem na minha agenda hoje?",
+            "Crie um lembrete para amanhã",
+            "Me lembre de ver o dólar hoje",
+            "Como você está hoje?",
+            "Resuma as notícias deste documento",
+            "Quanto é 2 + 2?",
+            "Qual é a senha do meu WiFi?",
+            "Quem ganhou ontem sem usar a internet?",
+            "Qual a versão atual?\n\nArquivo • pasta\ntexto",
+        ] {
+            assert!(parse(q).is_none(), "{q}");
+        }
     }
     #[test]
     fn approvals() {

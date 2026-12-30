@@ -79,12 +79,37 @@ pub(super) fn reply(ui: &mut Ui, text: &str) {
         ui.label(RichText::new("Sara").color(PEACH).size(14.).strong());
         let mut lang = None;
         let mut buf = String::new();
-        for line in text.lines() {
-            if text.starts_with(crate::app::search::HEADER)
+        let research = text.starts_with(crate::app::search::HEADER);
+        let mut source_title = None;
+        let mut sources = false;
+        for line in text.lines().skip(usize::from(research)) {
+            if research && line == "### Fontes" {
+                sources = true;
+                continue;
+            }
+            if sources && line.starts_with('[') {
+                source_title = Some(line);
+                continue;
+            }
+            if research
                 && line.starts_with("https://")
                 && let Some(host) = crate::app::search::host(line)
             {
-                ui.hyperlink_to(format!("↗ {host}"), line);
+                let label = match host.as_str() {
+                    "api.open-meteo.com" => "Open-Meteo",
+                    "servicodados.ibge.gov.br" => "IBGE",
+                    _ => &host,
+                };
+                let title = source_title.take();
+                let caption = title.map_or_else(
+                    || format!("↗ {label}"),
+                    |t| {
+                        let n = t.split_whitespace().next().unwrap_or("");
+                        format!("{n} {label} ↗")
+                    },
+                );
+                ui.hyperlink_to(RichText::new(caption).size(12.), line)
+                    .on_hover_text(title.unwrap_or(line));
             } else if let Some(tag) = line.trim_start().strip_prefix("```") {
                 if let Some(name) = lang.take() {
                     block(ui, name, &buf);

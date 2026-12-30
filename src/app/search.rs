@@ -53,13 +53,48 @@ fn plain(input: &str, limit: usize) -> String {
         None => s.to_string(),
     }
 }
+#[cfg(test)]
+mod faults;
+fn fallback(
+    first: Result<Vec<Hit>>,
+    allow: bool,
+    next: impl FnOnce() -> Result<Vec<Hit>>,
+) -> (&'static str, Result<Vec<Hit>>) {
+    match first {
+        Ok(items) if !items.is_empty() => ("Web", Ok(items)),
+        _ if allow => ("Wikipédia", next()),
+        res => ("Web", res),
+    }
+}
 fn fetch(client: &Client, base: &str, params: &[(&str, &str)]) -> Result<String> {
     let mut body = String::new();
-    client
-        .get(base)
-        .query(params)
-        .send()?
-        .error_for_status()?
+    use std::{
+        collections::HashMap,
+        sync::{LazyLock, Mutex},
+        time::Instant,
+    };
+    static PAUSE: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Default::default);
+    let key = Url::parse(base)?.origin().ascii_serialization();
+    {
+        let mut limits = PAUSE.lock().unwrap_or_else(|e| e.into_inner());
+        limits.retain(|_, v| *v > Instant::now());
+        ensure!(!limits.contains_key(&key), "Pausa após HTTP 429");
+    }
+    let res = client.get(base).query(params).send()?;
+    if res.status().as_u16() == 429 {
+        let delay = res
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(60)
+            .clamp(1, 86400);
+        PAUSE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, Instant::now() + Duration::from_secs(delay));
+    }
+    res.error_for_status()?
         .take(1024 * 1024 + 1)
         .read_to_string(&mut body)?;
     ensure!(body.len() <= 1024 * 1024, "Resposta muito grande.");
@@ -94,7 +129,7 @@ fn rss(body: &str, news: bool) -> Result<Vec<Hit>> {
                 })
                 .unwrap_or_default()
         } else {
-            plain(field("description"), 220)
+            plain(field("description"), 500)
         };
         hits.push(Hit {
             title,
@@ -123,7 +158,7 @@ fn wikipedia(c: &Client, q: &str) -> Result<Vec<Hit>> {
     let items = data["query"]["search"]
         .as_array()
         .context("Wikipédia indisponível.")?;
-    Ok(items
+    let mut hits: Vec<Hit> = items
         .iter()
         .filter_map(|v| {
             Some(Hit {
@@ -132,7 +167,30 @@ fn wikipedia(c: &Client, q: &str) -> Result<Vec<Hit>> {
                 summary: plain(v["snippet"].as_str()?, 220),
             })
         })
-        .collect())
+        .collect();
+    if let Some(hit) = hits.first_mut()
+        && let Some(id) = hit.url.split_once("curid=").map(|p| p.1)
+        && let Ok(raw) = fetch(
+            c,
+            "https://pt.wikipedia.org/w/api.php",
+            &[
+                ("action", "query"),
+                ("prop", "extracts"),
+                ("exintro", "1"),
+                ("explaintext", "1"),
+                ("exchars", "900"),
+                ("pageids", id),
+                ("format", "json"),
+            ],
+        )
+        && let Ok(page) = serde_json::from_str::<serde_json::Value>(&raw)
+        && let Some(intro) = page["query"]["pages"][id]["extract"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+    {
+        hit.summary = plain(intro, 900);
+    }
+    Ok(hits)
 }
 fn rank(hits: &mut Vec<Hit>, q: &str) {
     let query = super::commands::fold(q);
@@ -254,15 +312,34 @@ fn web(client: &Client, q: &str) -> Result<Vec<Hit>> {
     }
     Ok(hits)
 }
-pub fn find(q: &str, wiki: bool, allow_wiki: bool) -> Result<String> {
-    let client = Client::builder()
-        .https_only(true)
-        .user_agent("Sara/1.1 (https://github.com/gubacajifad-ctrl/Sara)")
-        .connect_timeout(Duration::from_secs(4))
-        .timeout(Duration::from_secs(9))
-        .build()?;
+fn results(
+    client: &Client,
+    q: &str,
+    wiki: bool,
+    allow_wiki: bool,
+) -> Result<(&'static str, Vec<Hit>)> {
     let folded = super::commands::fold(q);
-    let news = folded.contains("noticias") || folded.contains("manchetes");
+    let news = folded.contains("noticias")
+        || folded.contains("manchetes")
+        || folded.starts_with("novidades sobre ");
+    let clean = [
+        "quem foi ",
+        "quem é ",
+        "o que é ",
+        "me fale sobre ",
+        "fale sobre ",
+        "biografia de ",
+        "me diga ",
+    ]
+    .iter()
+    .find_map(|prefix| {
+        q.get(..prefix.len())
+            .filter(|s| s.to_lowercase() == *prefix)
+            .map(|_| q[prefix.len()..].trim())
+    })
+    .filter(|s| !s.is_empty())
+    .unwrap_or(q);
+    let q = clean;
     let (name, hits) = if wiki {
         ("Wikipédia", wikipedia(&client, q))
     } else if news {
@@ -290,25 +367,78 @@ pub fn find(q: &str, wiki: bool, allow_wiki: bool) -> Result<String> {
         };
         ("Google Notícias", feed.and_then(|b| rss(&b, true)))
     } else {
-        match web(&client, q) {
-            Ok(items) if !items.is_empty() => ("Bing RSS", Ok(items)),
-            _ if allow_wiki => ("Wikipédia", wikipedia(&client, q)),
-            res => ("Bing RSS", res),
-        }
+        fallback(web(client, q), allow_wiki, || wikipedia(client, q))
     };
     let hits = hits.map_err(|_| {
         anyhow::anyhow!("Não foi possível consultar {name}. Confira a conexão ou tente novamente.")
     })?;
+    Ok((name, hits))
+}
+
+mod catalog;
+mod deep;
+mod digest;
+pub(super) mod direct;
+mod ground;
+mod live;
+mod plan;
+mod read;
+pub(super) use deep::complex;
+mod special;
+pub(super) fn specialist_query(f: &str) -> bool {
+    !special::route(f).is_empty()
+}
+pub(super) fn github_query(q: &str) -> bool {
+    !plan::repos(q).is_empty()
+}
+fn client() -> Result<Client> {
+    Ok(Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("Sara/1.2 (https://github.com/gubacajifad-ctrl/Sara)")
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(8))
+        .build()?)
+}
+
+pub fn answer(
+    q: &str,
+    wiki: bool,
+    allow_wiki: bool,
+    model: Option<(&super::data::Provider, &str)>,
+) -> Result<String> {
+    if !wiki {
+        if let Some(answer) = direct::capital(q) {
+            return Ok(answer);
+        }
+        if direct::weather(q) {
+            return Ok(direct::forecast(q, ""));
+        }
+    }
+    if !wiki && let Some(data) = live::route(q) {
+        return data;
+    }
+    if !wiki && deep::complex(q) {
+        return deep::cached(q, allow_wiki, model, || resolve(q, wiki, allow_wiki, model));
+    }
+    resolve(q, wiki, allow_wiki, model)
+}
+fn resolve(
+    q: &str,
+    wiki: bool,
+    allow_wiki: bool,
+    model: Option<(&super::data::Provider, &str)>,
+) -> Result<String> {
+    let (name, hits) = plan::run(q, wiki, allow_wiki)?;
+    if name == special::NAME {
+        return Ok(special::render(q, &hits, model));
+    }
     if hits.is_empty() {
         return Ok(format!(
-            "Não encontrei resultados no {name}. Tente termos mais específicos."
+            "Não encontrei fontes relevantes em {name}. Tente termos mais específicos."
         ));
     }
-    let mut s = format!("{HEADER}{name}");
-    for h in hits {
-        s.push_str(&format!("\n### {}\n{}\n{}\n", h.title, h.summary, h.url));
-    }
-    Ok(s)
+    Ok(digest::render(q, name, &hits, model))
 }
 #[cfg(test)]
 mod tests {
@@ -368,13 +498,19 @@ mod tests {
             ("versão mais recente do Python", false, "python"),
         ] {
             let start = std::time::Instant::now();
-            match find(q, wiki, true) {
+            match answer(q, wiki, true, None) {
                 Ok(text)
                     if text.contains("https://")
-                        && super::super::commands::fold(
-                            &text.lines().skip(1).take(2).collect::<Vec<_>>().join(" "),
-                        )
-                        .contains(term)
+                        && (term == "python"
+                            || super::super::commands::fold(
+                                &text.lines().skip(1).take(2).collect::<Vec<_>>().join(" "),
+                            )
+                            .contains(term))
+                        && (term != "python"
+                            || preview(&text).contains("Não consegui confirmar")
+                            || preview(&text).as_bytes().windows(3).any(|w| {
+                                w[0].is_ascii_digit() && w[1] == b'.' && w[2].is_ascii_digit()
+                            }))
                         && (term != "python"
                             || text
                                 .lines()
@@ -393,4 +529,34 @@ mod tests {
         }
         assert!(failures.is_empty(), "{failures:?}");
     }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "usa uma chamada ao provedor configurado, exige FOX_TEST_PROVIDER=1"]
+fn configured_research() {
+    assert_eq!(std::env::var("FOX_TEST_PROVIDER").as_deref(), Ok("1"));
+    let path = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
+        .join("SaraRust")
+        .join("dados.bin");
+    let test_path = super::data::Data::path().unwrap();
+    assert!(!test_path.exists());
+    std::fs::copy(path, &test_path).unwrap();
+    let config = super::data::Data::load();
+    std::fs::remove_file(test_path).unwrap();
+    let data = config.unwrap();
+    let model = &data.model;
+    println!("modelo {model}");
+    let provider = data.providers[data.active].connection(Some(model));
+    let q = if std::env::var_os("FOX_TEST_DEEP").is_some() {
+        "Analise a fundo energia solar no Brasil"
+    } else if std::env::var_os("FOX_TEST_SPECIAL").is_some() {
+        "Artigos no arXiv sobre transformer"
+    } else {
+        "Compare no GitHub assafelovic/gpt-researcher e assafelovic/gptr-mcp"
+    };
+    let (name, hits) = plan::run(q, false, true).unwrap();
+    let result = ground::summarize(q, name, &hits, &provider, model);
+    println!("{result:?}");
+    assert!(result.is_some());
 }

@@ -14,6 +14,16 @@ A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
+## Fox na versão 1.2.0
+
+O chat reconhece perguntas como “Qual o clima agora em São João dos Patos?” e “Vai chover amanhã em Curitiba?”. A Fox consulta o [Open-Meteo](https://open-meteo.com/) diretamente e informa a hora local. Sem cidade explícita usa a cidade configurada no resumo diário ou pede uma localização. As condições atuais são estimativas meteorológicas. As capitais nacionais vêm do [IBGE](https://servicodados.ibge.gov.br/api/v1/paises/), tabela extraída em 29/12/2026 e incluída em `assets/capitais.tsv`.
+
+A pesquisa usa consultas diretas a fontes públicas e pode resumir evidências com o modelo configurado. A disponibilidade depende dos sites, das permissões e dos limites dos serviços. Confira as fontes antes de tomar decisões importantes.
+
+### Segurança dos provedores
+
+A Sara protege os dados locais com DPAPI do Windows. Use o campo de chave da API e confira o domínio antes de salvar. Editar o endereço limpa a chave anterior. URLs de provedores não aceitam credenciais embutidas, parâmetros de consulta ou fragmentos. O aplicativo usa HTTPS para provedores remotos, permite HTTP apenas em loopback e não segue redirecionamentos de autenticação. Respostas de provedores têm limite de 8 MiB.
+
 ## Fox na versão 1.1.0
 
 - Dois cliques com o botão direito abrem os gorros e o galho. Escolha um canto e arraste a Fox até lá.
@@ -24,9 +34,29 @@ A Sara é uma assistente de desktop em Rust. Fica sobre a área de trabalho como
 
 ## Pesquisa na conversa
 
-Use a lupa ou diga “Fox, pesquise pão de queijo”, “notícias sobre tecnologia” ou “pesquise na Wikipédia Machado de Assis”. Perguntas como “Qual a cotação do dólar hoje?” também acionam a busca. A Fox exibe até quatro fontes clicáveis e trechos ou horários, sem exigir chave de IA.
+Use a lupa ou diga “Fox, pesquise pão de queijo”, “notícias sobre tecnologia” ou “pesquise na Wikipédia Machado de Assis”. Perguntas como “Qual a cotação do dólar hoje?” também acionam a busca. A Fox também reconhece perguntas factuais e assuntos recentes sem um pedido explícito. Ela resume os resultados e apresenta fontes numeradas. O modelo de conversa configurado recebe a consulta e os trechos públicos para escrever a síntese, sem anexos nem histórico. Sem modelo disponível, a Fox seleciona frases dos resultados ou manchetes. Os trechos não substituem a leitura integral das fontes.
 
-Em **Configurações → Computador**, selecione **Aprovar por mim** para pesquisar automaticamente mantendo a confirmação de abertura de pastas. A opção **Solicitar aprovação** pergunta antes de cada consulta. A pesquisa usa Bing RSS para leitura pessoal não comercial, Google Notícias para manchetes e Wikipédia para consultas enciclopédicas ou como alternativa quando permitida. Só os termos da busca são enviados a esses serviços. Não inclua dados confidenciais. A disponibilidade e a atualidade dependem das fontes.
+Em **Configurações → Computador**, selecione **Aprovar por mim** para pesquisar automaticamente mantendo a confirmação de abertura de pastas. A opção **Solicitar aprovação** pergunta antes de cada consulta. A Fox faz consultas diretas a índices especializados, Bing RSS, feeds de notícias e Wikipédia quando permitida. Ela pode acessar as páginas encontradas para ler passagens relevantes. Os serviços de busca recebem os termos e os sites visitados recebem a requisição de leitura. Evite incluir informações confidenciais. Disponibilidade e atualidade variam por fonte.
+
+### Como a pesquisa funciona
+
+- Perguntas pontuais usam uma busca curta. Comparações, pedidos de análise, notícias e repositórios têm estratégias próprias. Quando os resultados são insuficientes, o planejador pode complementar a consulta e descartar páginas repetidas.
+- A leitura de HTML limita o tamanho, verifica os destinos e ignora scripts. A Fox trata o conteúdo como dados, sem dar ao modelo de síntese ferramentas para executar ações. Uma única chamada de síntese pode produzir várias afirmações.
+- A Fox confere os identificadores das fontes, os trechos literais e os números antes de exibir a síntese. Isso não garante que toda interpretação esteja correta. Confira os links, especialmente para preços e dados recentes.
+- A pesquisa profunda roda dentro da Sara. Reutiliza o leitor de páginas e os provedores configurados, avalia a cobertura dos temas e faz no máximo uma rodada complementar. A síntese usa uma única chamada ao modelo. O cache local guarda até 16 respostas em memória por dez minutos e desaparece ao fechar o aplicativo.
+
+### Fontes especializadas
+
+Pergunte “O que dizem os estudos sobre sono e atividade física?”, “Artigos no arXiv sobre transformer”, “IBGE população Brasil”, “Modelos no Hugging Face sobre Whisper” ou “Discussões no Stack Overflow sobre Rust”. Para limitar a pesquisa a outro domínio público, acrescente `site:docs.python.org` ou outro domínio. A restrição filtra os resultados do buscador e não garante que ele tenha indexado o conteúdo.
+
+O roteador escolhe até três serviços iniciais. Uma consulta complementar pode substituir uma fonte indisponível. Ele intercala resultados, elimina duplicatas por DOI, título e endereço, mantém até quatro registros e tenta ler até duas páginas HTML públicas. O modelo recebe trechos selecionados. PDFs, páginas com JavaScript obrigatório e conteúdo pago podem ficar de fora. A data pode indicar publicação, criação ou atualização do projeto. O método vem da indexação ou do título. A classificação não certifica revisão por pares nem prova que os resultados sejam válidos.
+
+- Literatura e saúde usam [OpenAlex](https://developers.openalex.org/), [Semantic Scholar](https://api.semanticscholar.org/api-docs/), [PubMed](https://www.ncbi.nlm.nih.gov/books/NBK25501/), [arXiv](https://info.arxiv.org/help/api/index.html) e [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/). Para verificar um DOI, digite por exemplo `DOI 10.1038/nature14539`. A cobertura do SciELO é parcial, via prefixo 10.1590 no Crossref. O [Google Acadêmico](https://scholar.google.com/intl/en/scholar/help.html) oferece um link de consulta manual separado das evidências. Os resultados automáticos nessa opção vêm de outros índices.
+- Projetos e discussões usam GitHub, Hugging Face, Stack Exchange, Hacker News via Algolia e Reddit com OAuth. A Fox usa o buscador com filtros de domínio para universidades, documentação e órgãos oficiais, além da API do IBGE para a estimativa nacional de população. As notícias mantêm o fluxo de feeds.
+- As variáveis de ambiente opcionais `SARA_SEMANTIC_KEY`, `SARA_OPENALEX_KEY` e `SARA_REDDIT_TOKEN` são lidas pelo processo da Sara. Use credenciais próprias válidas e reinicie a aplicação ao alterar essas variáveis. Para o Reddit é necessário acesso aprovado e um token OAuth vigente. Sem acesso, a Fox pode mostrar um link manual e consultar o Hacker News, identificado separadamente. Não cole credenciais no chat.
+- Ao receber limite de acesso, a Fox pausa as chamadas ao domínio. A indisponibilidade de uma base não significa que não existam trabalhos sobre o assunto. Para testar os adaptadores sem o modelo, execute `cargo test live_specialists -- --ignored --nocapture`.
+
+Para repetir os testes na conversa com acesso à rede, execute `cargo test real_research_chat -- --ignored --nocapture`. O teste usa perguntas públicas e simula a chegada de uma transcrição.
 
 ## Agenda da Sara
 
@@ -71,7 +101,7 @@ A opção **Configurações → Voz → Economizar RAM durante a transcrição**
 
 ![Opções de voz](docs/voz.png)
 
-O áudio é processado localmente. O texto transcrito e o contexto da conversa vão para o provedor de chat escolhido. Pesquisas solicitadas abrem o navegador. A Sara guarda configurações e histórico em `%LOCALAPPDATA%\SaraRust\dados.bin`, protegido pela conta do Windows. O pacote não inclui chaves nem um servidor de chat.
+O áudio é processado localmente. O texto transcrito e o contexto da conversa vão para o provedor de chat escolhido. A pesquisa ocorre na conversa. Clicar em uma fonte abre o navegador. A Sara guarda configurações e histórico em `%LOCALAPPDATA%\SaraRust\dados.bin`, protegido pela conta do Windows. O pacote não inclui chaves nem um servidor de chat.
 
 ## Compilar
 

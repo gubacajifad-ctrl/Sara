@@ -66,19 +66,37 @@ impl Provider {
     pub fn ready(&self) -> bool {
         self.name == "Local • Ollama" || !self.key.is_empty() || self.auth == 2
     }
-    fn request(&self, path: &str, body: Option<Vec<u8>>) -> Result<Value> {
-        let url =
-            reqwest::Url::parse(&format!("{}/{path}", self.url.trim().trim_end_matches('/')))?;
+    fn endpoint(&self, path: &str) -> Result<(reqwest::Url, bool)> {
+        let base = self.url.trim();
         ensure!(
-            url.scheme() == "https"
-                || (url.scheme() == "http"
-                    && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))),
+            !base.contains(['?', '#', '@', '\\']) && !base.chars().any(char::is_control),
+            "Não inclua credenciais, parâmetros ou fragmentos no endereço da API."
+        );
+        let url = reqwest::Url::parse(&format!("{}/{path}", base.trim_end_matches('/')))
+            .context("Endereço inválido.")?;
+        let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+        ensure!(
+            url.host_str().is_some()
+                && (url.scheme() == "https" || (local && url.scheme() == "http")),
             "Use HTTPS ou um endereço local."
         );
-        let c = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(120))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
+        Ok((url, local))
+    }
+    fn request(&self, path: &str, body: Option<Vec<u8>>) -> Result<Value> {
+        self.request_timeout(path, body, Duration::from_secs(120))
+    }
+    fn request_timeout(
+        &self,
+        path: &str,
+        body: Option<Vec<u8>>,
+        timeout: Duration,
+    ) -> Result<Value> {
+        let (url, local) = self.endpoint(path)?;
+        let builder = reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .connect_timeout(Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none());
+        let c = if local { builder.no_proxy() } else { builder }.build()?;
         let mut req = if let Some(v) = body {
             c.post(url)
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
@@ -86,15 +104,20 @@ impl Provider {
         } else {
             c.get(url)
         };
-        if !self.key.is_empty() {
+        if self.auth != 2 && !self.key.is_empty() {
+            let key = sensitive(&self.key)?;
             req = match self.auth {
-                0 => req.bearer_auth(self.key.trim()),
-                1 => req.header("x-api-key", self.key.trim()),
-                _ => req,
+                0 => req.header(
+                    reqwest::header::AUTHORIZATION,
+                    sensitive(&format!("Bearer {}", key.to_str()?))?,
+                ),
+                1 => req.header("x-api-key", key),
+                _ => anyhow::bail!("Autenticação inválida."),
             };
         }
         let response = req
             .send()
+            .map_err(|e| e.without_url())
             .context("Sem conexão. Confira o endereço e se o provedor está rodando.")?;
         ensure!(
             response.status().is_success(),
@@ -102,7 +125,23 @@ impl Provider {
             self.name,
             response.status()
         );
-        Ok(response.json()?)
+        use std::io::Read;
+        const MAX: u64 = 8 * 1024 * 1024;
+        ensure!(
+            response.content_length().unwrap_or_default() <= MAX,
+            "Resposta do provedor muito grande."
+        );
+        let mut bytes = Vec::new();
+        response
+            .take(MAX + 1)
+            .read_to_end(&mut bytes)
+            .context("Falha ao ler o provedor.")?;
+        ensure!(
+            bytes.len() as u64 <= MAX,
+            "Resposta do provedor muito grande."
+        );
+        serde_json::from_slice(&bytes)
+            .map_err(|_| anyhow::anyhow!("Resposta inválida do provedor."))
     }
     pub fn fetch(&self) -> Result<Vec<String>> {
         let r = self.request("models", None)?;
@@ -159,6 +198,37 @@ impl Provider {
             stream: false,
         })?)
     }
+    pub fn summarize(
+        &self,
+        model: &str,
+        prompt: &str,
+        evidence: String,
+        limit: u32,
+    ) -> Result<String> {
+        let body = self.chat_body(
+            model,
+            prompt,
+            &[Message {
+                mine: true,
+                text: evidence,
+            }],
+        )?;
+        let mut payload: Value = serde_json::from_slice(&body)?;
+        payload["max_tokens"] = serde_json::json!(limit);
+        if model.to_lowercase().contains("nemotron") {
+            payload["chat_template_kwargs"] = serde_json::json!({"enable_thinking":false});
+        }
+        let response = self.request_timeout(
+            "chat/completions",
+            Some(serde_json::to_vec(&payload)?),
+            Duration::from_secs(90),
+        )?;
+        Ok(response["choices"][0]["message"]["content"]
+            .as_str()
+            .context("Sem resumo")?
+            .trim()
+            .to_owned())
+    }
     pub fn reply(&self, body: Vec<u8>) -> Result<String> {
         let response = self.request("chat/completions", Some(body))?;
         Ok(response["choices"][0]["message"]["content"]
@@ -167,5 +237,46 @@ impl Provider {
             .filter(|s| !s.is_empty())
             .context("Resposta vazia do modelo.")?
             .into())
+    }
+}
+
+#[cfg(test)]
+mod security {
+    use super::*;
+    #[test]
+    fn reject_ambiguous_destinations() {
+        for url in [
+            "http://example.org",
+            "https://user:pass@example.org",
+            "https://example.org?api_key=test",
+            "https://example.org#key",
+            "http://localhost.example.org",
+            "https://example.org/\nv1",
+        ] {
+            assert!(
+                Provider::new("test", url, "m").endpoint("models").is_err(),
+                "{url}"
+            );
+        }
+    }
+    #[test]
+    fn secure_and_loopback() {
+        for url in [
+            "https://example.org/v1",
+            "http://localhost:8080",
+            "http://[::1]:11434",
+            "http://127.0.0.1:11434/v1",
+        ] {
+            let (u, local) = Provider::new("test", url, "m").endpoint("models").unwrap();
+            assert_eq!(local, url.starts_with("http:"));
+            assert!(u.path().ends_with("/models"))
+        }
+    }
+    #[test]
+    fn redaction() {
+        let h = sensitive("dummy-credential").unwrap();
+        assert!(h.is_sensitive());
+        assert!(!format!("{h:?}").contains("dummy-credential"));
+        assert!(sensitive("key\r\nInjected: yes").is_err());
     }
 }

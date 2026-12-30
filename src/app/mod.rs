@@ -259,13 +259,26 @@ impl Pet {
                 self.add(id, true, text);
                 match action {
                     Ok(Some(actions::Action::Search { wiki, query })) => {
+                        let default_city = self.data.daily.prefs.city.clone();
                         let allow_wiki = self.data.allowed[1];
+                        let model = self.data.model.clone();
+                        let provider =
+                            self.data.providers[self.data.active].connection(Some(&model));
                         self.data.chats[id].working = Some("Pesquisando…");
                         self.job(ctx, move || {
                             Event::Answer(
                                 id,
-                                Ok(search::find(&query, wiki, allow_wiki)
-                                    .unwrap_or_else(|e| format!("Não consegui pesquisar. {e}"))),
+                                Ok(if !wiki && search::direct::weather(&query) {
+                                    search::direct::forecast(&query, &default_city)
+                                } else {
+                                    search::answer(
+                                        &query,
+                                        wiki,
+                                        allow_wiki,
+                                        Some((&provider, &model)),
+                                    )
+                                    .unwrap_or_else(|e| format!("Não consegui pesquisar. {e}"))
+                                }),
                             )
                         });
                     }
@@ -732,3 +745,107 @@ fn web_from_voice() {
         msgs[1].text
     );
 }
+
+#[cfg(test)]
+#[test]
+#[ignore = "rede real, texto e voz transcrita"]
+fn real_research_chat() {
+    let ctx = Context::default();
+    let mut pet = Pet::new(
+        &ctx,
+        Data {
+            approval: 1,
+            ..Default::default()
+        },
+    );
+    let mut failed = Vec::new();
+    for (n, q) in [
+        "Notícias recentes do Brasil",
+        "Compare iPhone 15 e iPhone 16",
+        "Compare no GitHub assafelovic/gpt-researcher e assafelovic/gptr-mcp",
+        "Analise a fundo energia solar no Brasil",
+        "Artigos no PubMed sobre diabetes",
+        "Modelos no Hugging Face sobre whisper",
+        "Documentação oficial Python asyncio",
+        "Discussões no Stack Overflow sobre Rust",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if n % 2 == 1 {
+            pet.tx.send(Event::Voice(0, Ok(q.into()))).unwrap();
+            pet.events(&ctx);
+        } else {
+            pet.send(&ctx, 0, q.into());
+        }
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while pet.data.chats[0].working.is_some() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+            pet.events(&ctx);
+        }
+        let msgs = &pet.data.chats[0].messages;
+        let text = &msgs.last().unwrap().text;
+        println!("{q}\n{text}");
+        if msgs.len() != 2 * (n + 1)
+            || !text.contains("### Fontes")
+            || text.matches("https://").count() < 2
+            || !text.split("### Fontes").next().unwrap().contains('[')
+        {
+            failed.push(q);
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "consulta Open-Meteo pela conversa"]
+fn weather_chat() {
+    let ctx = Context::default();
+    let mut pet = Pet::new(
+        &ctx,
+        Data {
+            approval: 1,
+            ..Default::default()
+        },
+    );
+    pet.data.daily.prefs.city = "Manaus".into();
+    for (i, (q, expected)) in [
+        ("qual a capital da camboja", "Phnom Penh"),
+        (
+            "Qual o clima agora em São João dos Patos?",
+            "São João dos Patos, Maranhão",
+        ),
+        ("vai chover em Curitiba amanhã?", "Curitiba"),
+        ("Qual a temperatura agora?", "Manaus"),
+        ("Qual a capital de Portugal?", "Lisboa"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if i % 2 == 1 {
+            pet.tx.send(Event::Voice(0, Ok(q.into()))).unwrap();
+            pet.events(&ctx)
+        } else {
+            pet.send(&ctx, 0, q.into())
+        }
+        let deadline = Instant::now() + Duration::from_secs(25);
+        while pet.data.chats[0].working.is_some() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(30));
+            pet.events(&ctx);
+        }
+        let messages = &pet.data.chats[0].messages;
+        assert_eq!(messages.len(), 2 * (i + 1));
+        let a = &messages.last().unwrap().text;
+        println!("{q} => {a}");
+        assert!(
+            search::preview(a).contains(expected)
+                && a.contains("https://")
+                && !a.contains("### Fontes"),
+            "{a}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod battery;

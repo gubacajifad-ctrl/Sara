@@ -6,13 +6,53 @@ struct View {
     selected: Option<usize>,
     pan: Vec2,
     zoom: i32,
+    page: usize,
+    query: String,
 }
 pub(super) fn graph(ui: &mut Ui, p: &mut Profile) {
     let id = ui.make_persistent_id("mem-graph");
     let mut v = ui.data(|d| d.get_temp::<View>(id)).unwrap_or_default();
     let mut labels = vec!["Você".to_owned()];
     labels.extend(SCENES.map(|s| s.label().to_string()));
-    labels.extend(p.topics.iter().cloned());
+    const PAGE: usize = 8;
+    let response = ui.add(TextEdit::singleline(&mut v.query).hint_text("Buscar no mapa"));
+    if response.changed() {
+        v.page = 0;
+        v.selected = None
+    }
+    let q = v.query.to_lowercase();
+    let ids: Vec<_> = (0..p.topics.len())
+        .rev()
+        .filter(|&i| q.is_empty() || p.topics[i].to_lowercase().contains(&q))
+        .collect();
+    let pages = ids.len().div_ceil(PAGE).max(1);
+    v.page = v.page.min(pages - 1);
+    if pages > 1 {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(v.page > 0, Button::new("Anterior"))
+                .clicked()
+            {
+                v.page -= 1;
+                v.selected = None
+            }
+            ui.label(format!(
+                "{} / {} · {} assuntos",
+                v.page + 1,
+                pages,
+                ids.len()
+            ));
+            if ui
+                .add_enabled(v.page + 1 < pages, Button::new("Próxima"))
+                .clicked()
+            {
+                v.page += 1;
+                v.selected = None
+            }
+        });
+    }
+    let visible = &ids[v.page * PAGE..ids.len().min((v.page + 1) * PAGE)];
+    labels.extend(visible.iter().map(|&i| p.topics[i].clone()));
     v.selected = v.selected.filter(|&i| i < labels.len());
     ui.horizontal_wrapped(|ui| {
         ui.strong("Mapa de memórias");
@@ -23,7 +63,8 @@ pub(super) fn graph(ui: &mut Ui, p: &mut Profile) {
             v.zoom = (v.zoom + 1).min(8)
         }
         if ui.small_button("Centralizar").clicked() {
-            v = View::default()
+            v.pan = Vec2::ZERO;
+            v.zoom = 0
         }
     });
     let (rect, r) =
@@ -49,7 +90,12 @@ pub(super) fn graph(ui: &mut Ui, p: &mut Profile) {
     let focus = hover.or(v.selected);
     let edges = (1..pos.len())
         .map(|i| (0, i))
-        .chain(p.links.iter().map(|&(a, b)| (a + 4, b + 4)));
+        .chain(p.links.iter().filter_map(|&(a, b)| {
+            Some((
+                visible.iter().position(|&k| k == a)? + 4,
+                visible.iter().position(|&k| k == b)? + 4,
+            ))
+        }));
     for (a, b) in edges {
         if b >= pos.len() || a >= pos.len() {
             continue;
@@ -78,8 +124,9 @@ pub(super) fn graph(ui: &mut Ui, p: &mut Profile) {
             6. + p
                 .links
                 .iter()
-                .filter(|&&(a, b)| a + 4 == i || b + 4 == i)
-                .count() as f32
+                .filter(|&&(a, b)| i >= 4 && (a == visible[i - 4] || b == visible[i - 4]))
+                .count()
+                .min(6) as f32
         };
         draw.circle_filled(*pt, radius, ink);
         if focus == Some(i) {
@@ -108,8 +155,21 @@ pub(super) fn graph(ui: &mut Ui, p: &mut Profile) {
         Some(i) if i >= 4 => {
             ui.strong(&labels[i]);
             ui.horizontal_wrapped(|ui| {
-                for j in 0..p.topics.len() {
-                    let a = i - 4;
+                let a = visible[i - 4];
+                let mut targets = visible.to_vec();
+                for &(x, y) in &p.links {
+                    if x == a {
+                        targets.push(y)
+                    } else if y == a {
+                        targets.push(x)
+                    }
+                }
+                targets.sort_unstable();
+                targets.dedup();
+                for j in targets {
+                    if j >= p.topics.len() {
+                        continue;
+                    }
                     if j == a {
                         continue;
                     }

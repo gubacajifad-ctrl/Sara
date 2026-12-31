@@ -462,6 +462,8 @@ impl Pet {
             }
             description(ui,"Use Ajudou ou Não ajudou em Conversa. O perfil fica neste PC. O modelo recebe o estilo e o contexto do chat. Pausar mantém os ajustes.");
             if profile.enabled{
+                switch(ui,&mut profile.automatic,"Criar memórias e conexões automaticamente");
+                description(ui,"A partir de agora, a Sara pode guardar interesses, projetos e rotinas que você mencionar por voz ou texto. O processamento é local e pode errar. Para pular uma mensagem, diga “não guarde”.");
                 memory::graph(ui,profile);
                 ui.separator();
                 ui.label("Como quer aparecer na saudação?");
@@ -486,17 +488,23 @@ impl Pet {
                 }
                 ui.separator();
                 ui.label(RichText::new("Assuntos para retomar").strong());
-                description(ui,"Até seis assuntos. Nada é enviado automaticamente. Em Conversa, escolha um para abrir um rascunho. Enviar inclui o assunto no histórico e na mensagem ao provedor.");
+                description(ui,"Nada é enviado automaticamente. Em Conversa, escolha um para abrir um rascunho. Enviar inclui o assunto no histórico e na mensagem ao provedor.");
                 let mut remove=None;
-                for (i,topic) in profile.topics.iter().enumerate(){
+                let mut filter=ui.data(|d|d.get_temp::<String>(ui.id().with("filter"))).unwrap_or_default();
+                ui.add(TextEdit::singleline(&mut filter).hint_text("Pesquisar memórias"));
+                ui.data_mut(|d|d.insert_temp(ui.id().with("filter"),filter.clone()));
+                let query=filter.to_lowercase();
+                let rows:Vec<_>=profile.topics.iter().enumerate().rev().filter(|(_,s)|query.is_empty()||s.to_lowercase().contains(&query)).collect();
+                ScrollArea::vertical().id_salt("topic-list").max_height(210.).show_rows(ui,28.,rows.len(),|ui,range|{
+                for &(i,topic) in &rows[range]{
                     ui.push_id(i,|ui|{ui.horizontal_wrapped(|ui|{
                         if ui.small_button("Remover").clicked(){remove=Some(i);}
-                        ui.label(topic);
+                        ui.add(Label::new(topic).truncate()).on_hover_text(topic);
                     });});
                 }
-                if let Some(i)=remove{profile.remove_topic(i);}
+                }); drop(rows); if let Some(i)=remove{profile.remove_topic(i);}
                 ui.add(TextEdit::singleline(&mut self.topic_draft).char_limit(120).desired_width(f32::INFINITY).hint_text("Ex. preparar minha primeira exposição"));
-                if ui.add_enabled(!self.topic_draft.trim().is_empty()&&profile.topics.len()<6,Button::new("Guardar assunto")).clicked(){
+                if ui.add_enabled(!self.topic_draft.trim().is_empty(),Button::new("Guardar assunto")).clicked(){
                     let old=profile.topics.len();
                     let msg=profile.remember(&self.topic_draft);
                     if old!=profile.topics.len(){self.topic_draft.clear();}

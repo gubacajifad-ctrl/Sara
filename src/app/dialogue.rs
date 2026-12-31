@@ -96,6 +96,7 @@ pub struct Profile {
     pub priority: usize,
     pub ritual: String,
     pub topics: Vec<String>,
+    pub automatic: bool,
     pub links: Vec<(usize, usize)>,
     // Rows are situations and columns are possible responses. No event history.
     votes: [[i8; 3]; 3],
@@ -184,9 +185,6 @@ impl Profile {
         }
         if self.topics.iter().any(|t| t.eq_ignore_ascii_case(topic)) {
             return "Esse assunto já está guardado.";
-        }
-        if self.topics.len() >= 6 {
-            return "Já há seis assuntos. Remova um em Memória para guardar outro.";
         }
         self.topics.push(topic.into());
         "Assunto guardado neste computador. Use Conversa › Retomar para revisar antes de enviar."
@@ -633,7 +631,7 @@ mod tests {
         for i in 0..10 {
             p.remember(&format!("nota {i}"));
         }
-        assert_eq!(p.topics.len(), 6);
+        assert_eq!(p.topics.len(), 10);
         assert!(
             crate::app::actions::run(
                 &Data::default(),

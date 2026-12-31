@@ -7,6 +7,7 @@ mod daily;
 #[cfg(test)]
 mod daily_tests;
 mod dialogue;
+mod recall;
 mod search;
 pub(crate) mod wake;
 #[cfg(feature = "bench-voice")]
@@ -358,9 +359,14 @@ impl Pet {
             return;
         }
         let message = &self.data.chats[id].messages.last().unwrap().text;
+        let learned = self.data.profile.learn(message);
         if self.data.adapt && message.len() <= 256 {
             let signal = message.clone();
             self.data.adapt_to(&signal);
+        }
+        if learned {
+            self.save();
+            self.notify("Memória atualizada • veja em Configurações → Memória");
         }
         let prompt = self.data.conversation_prompt(id);
         let p = self.data.providers[self.data.active].connection(Some(&self.data.model));

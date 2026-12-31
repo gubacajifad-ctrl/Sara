@@ -44,7 +44,9 @@ impl Pet {
                     ui.label("Retomar · revisar antes de enviar");
                     let can = self.data.chats[id].draft.is_empty()
                         && self.data.chats[id].attachment.is_none();
-                    for topic in &self.data.profile.topics {
+                    ScrollArea::vertical().max_height(224.).show_rows(ui,26.,self.data.profile.topics.len(),|ui,range|{
+                    for row in range {
+                        let topic=&self.data.profile.topics[self.data.profile.topics.len()-1-row];
                         if ui
                             .add_enabled(can, Button::new(short(topic, 35)))
                             .on_hover_text(topic)
@@ -57,6 +59,7 @@ impl Pet {
                             ui.close();
                         }
                     }
+                    });
                 }
             }
             ui.separator();

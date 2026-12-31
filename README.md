@@ -26,7 +26,17 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Sara 1.4.0 para Windows 10 e 11 x64
+## Sara 1.5.0 para Windows 10 e 11 x64
+
+A **memória automática** identifica interesses, projetos e hábitos em novas mensagens de texto e falas transcritas. Por exemplo, se você contar que gosta de música e depois disser que está aprendendo violão, a Sara pode ligar os dois assuntos no mapa.
+
+- O perfil aceita mais de seis assuntos, sem limite fixo de quantidade.
+- O mapa tem busca e páginas de oito assuntos. Você pode revisar, desconectar ou apagar memórias.
+- A análise usa regras locais em português e pode errar. A Sara não examina o histórico antigo nem envia o mapa automaticamente ao provedor.
+
+Em **Configurações → Memória**, ative **Aprender com meu feedback** e **Criar memórias e conexões automaticamente**. Salve as configurações. Para deixar uma mensagem fora da memória automática, inclua “não guarde”. Isso não altera o histórico nem o envio normal da mensagem ao provedor.
+
+## Persona e mapa de memórias na versão 1.4.0
 
 - **Persona** traz uma voz padrão para a Sara, com escuta mais atenta em desabafos e respostas diretas em tarefas. Instruções personalizadas são preservadas. Para adotar a nova voz, escolha **Restaurar persona da Sara** e salve.
 - **Memória** fica logo abaixo de Persona. Agora reúne o aprendizado por feedback, as preferências, o apelido, a frase de carinho e os assuntos salvos.

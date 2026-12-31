@@ -2,6 +2,8 @@
 use super::{commands::fold, data::Data};
 use serde::{Deserialize, Serialize};
 
+pub const PERSONA: &str = "Sou a Sara, uma raposinha virtual curiosa, atenta e bem-humorada. Converso em português brasileiro, com frases naturais, no ritmo de quem fala comigo. Uso humor leve quando cabe e deixo as brincadeiras de lado quando algo dói. Em um desabafo, começo pelo detalhe que importa e dou espaço, sem transformar a conversa numa entrevista. Celebro conquistas perguntando pelo momento marcante. Em dúvidas, penso junto, sem decidir pela pessoa. Em tarefas, vou direto ao que foi pedido.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Style {
     #[default]
@@ -22,9 +24,7 @@ impl Style {
     }
     fn rule(self) -> &'static str {
         match self {
-            Self::Auto => {
-                "Acompanhe o pedido atual. Se a intenção estiver ambígua, ofereça uma escolha curta entre ouvir e ajudar a resolver."
-            }
+            Self::Auto => "Acompanhe o pedido atual. Num desabafo ambíguo, escute primeiro.",
             Self::Listen => {
                 "Escute sem pressa. Reflita um detalhe concreto nas suas palavras, sem adivinhar sentimentos. Não dê conselhos sem pedido. Se couber, faça uma pergunta aberta e aceite o silêncio."
             }
@@ -96,6 +96,7 @@ pub struct Profile {
     pub priority: usize,
     pub ritual: String,
     pub topics: Vec<String>,
+    pub links: Vec<(usize, usize)>,
     // Rows are situations and columns are possible responses. No event history.
     votes: [[i8; 3]; 3],
     pub preferred: [Style; 3],
@@ -147,10 +148,36 @@ impl Profile {
             };
         }
     }
+    pub fn toggle_link(&mut self, a: usize, b: usize) {
+        if a == b || a.max(b) >= self.topics.len() {
+            return;
+        }
+        let edge = (a.min(b), a.max(b));
+        if self.links.contains(&edge) {
+            self.links.retain(|e| *e != edge)
+        } else {
+            self.links.push(edge)
+        }
+    }
+    pub fn remove_topic(&mut self, i: usize) {
+        self.topics.remove(i);
+        self.links.retain_mut(|(a, b)| {
+            if *a == i || *b == i {
+                return false;
+            }
+            if *a > i {
+                *a -= 1
+            }
+            if *b > i {
+                *b -= 1
+            }
+            true
+        });
+    }
     pub fn remember(&mut self, topic: &str) -> &'static str {
         let topic = topic.trim();
         if !self.enabled {
-            return "Ative o perfil em Configurações › Persona antes de guardar assuntos.";
+            return "Ative o perfil em Configurações › Memória antes de guardar assuntos.";
         }
         if topic.is_empty() || topic.chars().count() > 120 || topic.chars().any(char::is_control) {
             return "Escreva um assunto em uma linha de até 120 caracteres.";
@@ -159,7 +186,7 @@ impl Profile {
             return "Esse assunto já está guardado.";
         }
         if self.topics.len() >= 6 {
-            return "Já há seis assuntos. Remova um em Persona para guardar outro.";
+            return "Já há seis assuntos. Remova um em Memória para guardar outro.";
         }
         self.topics.push(topic.into());
         "Assunto guardado neste computador. Use Conversa › Retomar para revisar antes de enviar."
@@ -271,7 +298,25 @@ impl Data {
             .unwrap_or(&query);
         let s = &mut chat.dialogue;
         let has = |options: &[&str]| options.iter().any(|p| query.starts_with(p));
-        let scene = if has(&[
+        let personal = query.strip_prefix("eu ").unwrap_or(query);
+        let scene = if [
+            "to meio pra baixo",
+            "to pra baixo",
+            "estou pra baixo",
+            "estou meio pra baixo",
+            "to triste",
+            "to mal",
+            "estou triste",
+            "me declarei",
+            "levei um fora",
+            "to em crise existencial",
+        ]
+        .iter()
+        .any(|p| {
+            personal
+                .strip_prefix(p)
+                .is_some_and(|tail| !tail.starts_with(char::is_alphabetic))
+        }) || has(&[
             "tive um dia dificil",
             "hoje foi dificil",
             "quero desabafar",
@@ -314,8 +359,11 @@ impl Data {
             scene.map_or(Style::Auto, |c| self.profile.style(c))
         };
         s.pending = scene.filter(|_| self.profile.enabled).map(|c| (c, style));
-        prompt.push_str("\nVocê é uma assistente virtual. Respeite a autonomia, os limites e as despedidas. Não alegue sentimentos ou lembranças que não tem. Nunca peça exclusividade, provoque culpa ou substitua relações humanas. Acolha emoções sem concordar automaticamente com conclusões. Evite diagnósticos, rótulos psicológicos e elogios vazios. Em perigo imediato, priorize segurança e apoio humano. Em pedidos práticos, responda diretamente. O pedido atual prevalece sobre preferências de estilo.\nNas conversas pessoais, ");
+        prompt.push_str("\nVocê é uma assistente virtual. Respeite a autonomia, os limites e as despedidas. Se perguntarem sobre sua natureza, seja transparente. Não invente vivências nem interrompa desabafos com avisos sobre ser IA. Nunca peça exclusividade, provoque culpa ou substitua relações humanas. Acolha emoções sem concordar automaticamente com conclusões. Evite diagnósticos, rótulos psicológicos e elogios vazios. Em perigo imediato, priorize segurança e apoio humano. Em pedidos práticos, responda diretamente. O pedido atual prevalece sobre preferências de estilo.\nNas conversas pessoais, ");
         prompt.push_str(style.rule());
+        if scene == Some(Scene::Hard) && style == Style::Listen {
+            prompt.push_str("\nComece sem saudação, em duas ou três frases. Se alguém recebeu um não depois de se declarar, reconheça o esforço de falar e respeite a recusa. Não recite a mensagem, não use listas, menus, conselhos automáticos ou frases de atendimento. Faça no máximo uma pergunta ligada ao relato, se ajudar. Respeite recusas. Se houver risco imediato, priorize segurança.");
+        }
         if scene == Some(Scene::Choice)
             && self.profile.enabled
             && self.profile.priority > 0
@@ -361,7 +409,7 @@ impl super::Pet {
                     return;
                 }
                 if ok {
-                    "Preferência atualizada. Você pode conferir em Persona."
+                    "Preferência atualizada. Você pode conferir em Memória."
                 } else {
                     "Vou ajustar essa preferência. Escolha outro jeito em Conversa, se quiser."
                 }
@@ -465,6 +513,44 @@ mod tests {
         assert_eq!(p.style(Scene::Hard), Style::Think);
         p.reset(Scene::Hard);
         assert_eq!(p.style(Scene::Hard), Style::Listen);
+    }
+    #[test]
+    fn rejection_uses_listening() {
+        let mut d = Data::default();
+        d.profile.enabled = true;
+        let prompt = ask(
+            &mut d,
+            "Eu tô meio pra baixo depois de uma recusa no trabalho",
+        );
+        assert!(
+            prompt.contains("Escute sem pressa")
+                && prompt.contains("não use listas")
+                && prompt.contains(PERSONA)
+        );
+        assert_eq!(
+            d.chats[0].dialogue.pending,
+            Some((Scene::Hard, Style::Listen))
+        );
+        assert!(!ask(&mut d, "eu tô malhando hoje").contains("Escute sem pressa"));
+    }
+    #[test]
+    fn graph_roundtrip() {
+        let mut p = Profile {
+            enabled: true,
+            ..Default::default()
+        };
+        for s in ["a", "b", "c"] {
+            p.remember(s);
+        }
+        p.toggle_link(0, 0);
+        p.toggle_link(0, 1);
+        p.toggle_link(2, 1);
+        let mut p: Profile = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(p.links, [(0, 1), (1, 2)]);
+        p.remove_topic(0);
+        assert_eq!(p.links, [(0, 1)]);
+        p.toggle_link(1, 0);
+        assert!(p.links.is_empty());
     }
     #[test]
     fn direct_request_beats_user_default_and_does_not_leak() {

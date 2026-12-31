@@ -3,6 +3,7 @@ use egui::Frame;
 mod bubble;
 pub(super) mod dashboard;
 mod icons;
+mod memory;
 pub(crate) mod motion;
 mod picker;
 pub(super) mod planner;
@@ -1045,7 +1046,13 @@ mod tests {
                 app.data.profile.ritual = "Uma coisa de cada vez".into();
             }
             app.section = match name {
-                "perfil-sara" => 0,
+                "perfil-sara" => {
+                    for t in ["Fotografia", "Viagem", "Exposição"] {
+                        app.data.profile.remember(t);
+                    }
+                    app.data.profile.toggle_link(0, 2);
+                    7
+                }
                 "preferencias" => 5,
                 "raposa" | "lista" => 6,
                 _ => 3,
@@ -1228,6 +1235,7 @@ mod tests {
         for size in [vec2(1024., 640.), vec2(1280., 720.), vec2(1920., 1080.)] {
             for (section, expected) in [
                 (0, "Instruções da Sara"),
+                (7, "Meu perfil de conversa"),
                 (1, "Conexões de conversa"),
                 (2, "Aprovação de ações"),
                 (3, "Transcrição local"),

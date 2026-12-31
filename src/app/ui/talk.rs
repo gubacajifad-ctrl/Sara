@@ -60,9 +60,9 @@ impl Pet {
                 }
             }
             ui.separator();
-            if ui.button("Meu perfil de conversa…").clicked() {
+            if ui.button("Memória…").clicked() {
                 self.page = Page::Settings;
-                self.section = 0;
+                self.section = 7;
                 self.search.clear();
                 ui.close();
             }

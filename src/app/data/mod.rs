@@ -137,7 +137,7 @@ impl Default for Data {
             model: "llama3.2".into(),
             recent_models: Vec::new(),
             detail: None,
-            persona: "Responda em português, com simpatia e brevidade.".into(),
+            persona: super::dialogue::PERSONA.into(),
             adapt: true,
             scores: [0, 0],
             approval: 0,
@@ -245,6 +245,9 @@ impl Data {
             fs::read(if migrate { legacy } else { path })?,
             false,
         )?)?;
+        if data.persona.trim() == "Responda em português, com simpatia e brevidade." {
+            data.persona = super::dialogue::PERSONA.into();
+        }
         for provider in &mut data.providers {
             provider.models.retain(|m| chat_model(m));
             provider.enabled.retain(|m| chat_model(m));

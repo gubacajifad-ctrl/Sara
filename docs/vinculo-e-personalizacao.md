@@ -44,10 +44,24 @@ Um estudo longitudinal de 25 usuários de um chatbot de companhia descreve traje
 
 Uma avaliação com pessoas deveria perguntar se a resposta correspondeu ao que queriam naquele momento, se foi fácil corrigir a Sara, se alguma lembrança surpreendeu negativamente e se sentiram liberdade para encerrar. Também seria importante verificar quando a pessoa discorda do assistente, quando quer apenas companhia e quando prefere conversar com outra pessoa. Os testes do programa verificam regras e fluxo de dados. Eles não medem apego, saúde mental ou qualidade de relacionamento.
 
+## Persona e memória na versão 1.4.0
+
+A Sara conversa em português brasileiro. A persona padrão usa humor quando há abertura e deixa espaço para a pessoa falar quando há tristeza. Uma tarefa objetiva continua recebendo uma resposta direta. O texto pode ser editado em Configurações → Persona. Na atualização, somente a instrução padrão anterior é substituída automaticamente.
+
+O trabalho de [Weger e colegas sobre escuta em conversas iniciais](https://www.tandfonline.com/doi/10.1080/10904018.2013.813234) sugere que reconhecer o conteúdo da fala pode ajudar alguém a se sentir compreendido. A [orientação sobre escuta reflexiva da SAMHSA](https://library.samhsa.gov/sites/default/files/tip-35-pep19-02-01-003.pdf#page=64) descreve como uma sequência de perguntas pode dificultar o diálogo. Esses resultados sobre conversas humanas inspiraram uma escolha de design. Eles não demonstram que uma persona virtual produz apego.
+
+Por exemplo, ao ouvir que um projeto foi recusado depois de meses de dedicação, a Sara poderia dizer “Poxa, foram meses colocando energia nisso. Qual parte da resposta ficou na sua cabeça?”. A frase é ilustrativa. Quem gera o texto é o modelo configurado, que pode seguir as instruções de formas diferentes.
+
+O [grafo do Obsidian](https://obsidian.md/help/plugins/graph) inspirou o mapa local. O centro representa você. As três situações em azul mostram o estilo de apoio atual ao clicar. Os pontos verdes representam até seis assuntos que você decidiu guardar. Clique em um e escolha outro para conectar ou desconectar. O tamanho de um ponto verde cresce com o número de ligações entre assuntos. Remover um assunto desfaz suas ligações e preserva as demais. Use os botões de zoom, arraste o fundo ou clique em Centralizar. Salve para conservar os vínculos.
+
+![Mapa com três assuntos de exemplo e uma ligação entre Fotografia e Exposição](memoria-1.4.png)
+
+O mapa não importa cofres do Obsidian nem envia automaticamente os assuntos ligados ao modelo. As ligações servem para organizar e explorar os assuntos. A retomada continua exigindo revisão e envio pelo chat.
+
 ## Como experimentar na versão local
 
-1. Abra a Sara e entre em Configurações → Persona. Ative “Aprender com meu feedback” e salve. Você pode preencher só o que quiser. Deixe as situações em Automático para observar o aprendizado.
-2. Em uma conversa nova, clique em “Dia difícil” ou diga “Sara, tive um dia difícil”. Experimente “vamos montar um plano”. Use “Ajudou” no menu Conversa se esse estilo funcionou. Confira a pontuação em Persona e repita a situação em outra conversa.
+1. Abra a Sara e entre em Configurações → Memória. Ative “Aprender com meu feedback” e salve. Você pode preencher só o que quiser. Deixe as situações em Automático para observar o aprendizado.
+2. Em uma conversa nova, clique em “Dia difícil” ou diga “Sara, tive um dia difícil”. Experimente “vamos montar um plano”. Use “Ajudou” no menu Conversa se esse estilo funcionou. Confira a pontuação em Memória e repita a situação em outra conversa.
 3. Compare com “Conquista” e “Decisão”. Cada situação tem suas próprias avaliações. Experimente “só me escute” para trocar de abordagem ou “modo normal” para sair do modo escolhido.
 4. Para guardar um assunto, digite “guarde este assunto: meu curso”. Ao retomá-lo pelo menu Conversa, revise o rascunho antes de enviar. Quando enviado, o texto faz parte da conversa com o provedor configurado.
 5. Para pausar, desative o aprendizado e salve. Apagar o perfil preserva históricos e rascunhos, que devem ser gerenciados separadamente.
@@ -55,3 +69,5 @@ Uma avaliação com pessoas deveria perguntar se a resposta correspondeu ao que 
 ### O que foi verificado
 
 Na compilação de desenvolvimento baseada na v1.2.2, 89 testes passaram e 23 estavam marcados para execução separada. A bateria inclui comandos de voz a partir de texto já transcrito, persistência, correção das preferências e composição das instruções ao modelo. As telas foram conferidas com dados fictícios. As respostas livres dependem do modelo configurado. Não houve avaliação de conversas com usuários reais nesta etapa.
+
+Na versão 1.4.0, 91 testes passaram e 23 ficaram desativados na execução padrão. Os novos testes verificam as instruções de escuta e a preservação das ligações ao serializar o perfil e remover assuntos. O teste de escuta avalia as instruções enviadas ao modelo. A resposta gerada depende do provedor.

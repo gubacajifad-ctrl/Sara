@@ -26,11 +26,15 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Conversa adaptativa na versão 1.3.0
+## Sara 1.4.0 para Windows 10 e 11 x64
 
-Em **Configurações → Persona**, ative **Aprender com meu feedback** e salve. Experimente **Dia difícil**, **Decisão** ou **Conquista** e use **Ajudou** ou **Não ajudou** no menu **Conversa**. Cada situação tem preferências independentes. Você pode escolher um estilo manualmente, pausar o aprendizado ou apagar o perfil.
+- **Persona** traz uma voz padrão para a Sara, com escuta mais atenta em desabafos e respostas diretas em tarefas. Instruções personalizadas são preservadas. Para adotar a nova voz, escolha **Restaurar persona da Sara** e salve.
+- **Memória** fica logo abaixo de Persona. Agora reúne o aprendizado por feedback, as preferências, o apelido, a frase de carinho e os assuntos salvos.
+- **Mapa de memórias** permite explorar preferências e ligar assuntos entre si. Ative **Aprender com meu feedback**, guarde dois assuntos e clique em um ponto verde para criar uma ligação. Use os botões de zoom e arraste para navegar. Salve as configurações.
 
-O perfil fica neste computador. O provedor de conversa recebe o contexto do chat, o estilo de resposta e, em decisões, a prioridade que você escolher. Veja [como funciona a personalização](docs/vinculo-e-personalizacao.md).
+As ligações ficam no computador. Para compartilhar um assunto com o provedor, abra **Conversa → Retomar**, revise o rascunho e envie. O estilo da resposta e uma prioridade escolhida para decisões podem ser enviados ao modelo.
+
+[Como funciona a personalização](docs/vinculo-e-personalizacao.md)
 
 ## Voz na versão 1.2.2
 

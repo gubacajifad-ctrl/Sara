@@ -5,7 +5,7 @@ const TILE: Color32 = Color32::from_gray(36);
 const EDGE: Color32 = Color32::from_gray(52);
 const DIM: Color32 = Color32::from_gray(175);
 const GREEN: Color32 = Color32::from_rgb(103, 211, 146);
-const PAGES: [(usize, Icon, &str, &str, &str); 7] = [
+const PAGES: [(usize, Icon, &str, &str, &str); 8] = [
     (
         6,
         Icon::Paw,
@@ -25,7 +25,14 @@ const PAGES: [(usize, Icon, &str, &str, &str); 7] = [
         Icon::User,
         "Persona",
         "Personalize o jeito de conversar da Sara.",
-        "preferências personalidade estilo detalhes exemplos perfil conversa apoio escuta cafuné assuntos",
+        "personalidade estilo instruções",
+    ),
+    (
+        7,
+        Icon::Chip,
+        "Memória",
+        "Veja o que a Sara guarda neste computador.",
+        "memoria grafo preferências detalhes exemplos perfil conversa apoio escuta cafuné assuntos feedback",
     ),
     (
         1,
@@ -347,6 +354,7 @@ impl Pet {
                 }
                 match self.section {
                     0 => self.persona(ui),
+                    7 => self.memory(ui),
                     1 => self.providers(ui, ctx),
                     2 => self.computer(ui),
                     3 => self.voice_options(ui),
@@ -454,6 +462,7 @@ impl Pet {
             }
             description(ui,"Use Ajudou ou Não ajudou em Conversa. O perfil fica neste PC. O modelo recebe o estilo e o contexto do chat. Pausar mantém os ajustes.");
             if profile.enabled{
+                memory::graph(ui,profile);
                 ui.separator();
                 ui.label("Como quer aparecer na saudação?");
                 ui.add(TextEdit::singleline(&mut profile.nickname).hint_text("Apelido opcional").char_limit(32).desired_width(f32::INFINITY));
@@ -485,7 +494,7 @@ impl Pet {
                         ui.label(topic);
                     });});
                 }
-                if let Some(i)=remove{profile.topics.remove(i);}
+                if let Some(i)=remove{profile.remove_topic(i);}
                 ui.add(TextEdit::singleline(&mut self.topic_draft).char_limit(120).desired_width(f32::INFINITY).hint_text("Ex. preparar minha primeira exposição"));
                 if ui.add_enabled(!self.topic_draft.trim().is_empty()&&profile.topics.len()<6,Button::new("Guardar assunto")).clicked(){
                     let old=profile.topics.len();
@@ -509,7 +518,6 @@ impl Pet {
     }
 
     fn persona(&mut self, ui: &mut Ui) {
-        self.connection_settings(ui);
         heading(ui, "Instruções da Sara");
         tile().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -521,6 +529,12 @@ impl Pet {
                     .margin(12),
             );
         });
+        if ui.button("Restaurar persona da Sara").clicked() {
+            self.data.persona = crate::app::dialogue::PERSONA.into();
+        }
+    }
+    fn memory(&mut self, ui: &mut Ui) {
+        self.connection_settings(ui);
         heading(ui, "Preferências");
         tile().show(ui, |ui| {
             ui.set_min_width(ui.available_width());

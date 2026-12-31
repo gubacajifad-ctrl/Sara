@@ -6,6 +6,7 @@ mod context;
 mod daily;
 #[cfg(test)]
 mod daily_tests;
+mod dialogue;
 mod search;
 pub(crate) mod wake;
 #[cfg(feature = "bench-voice")]
@@ -71,6 +72,9 @@ pub(crate) struct Pet {
     custom: String,
     position: Option<Pos2>,
     scroll: bool,
+    topic_draft: String,
+    erase_profile: bool,
+    cuddle: Option<Instant>,
 }
 impl Pet {
     pub(crate) fn new(ctx: &Context, mut data: Data) -> Self {
@@ -122,6 +126,9 @@ impl Pet {
             custom: String::new(),
             position: None,
             scroll: false,
+            topic_draft: String::new(),
+            erase_profile: false,
+            cuddle: None,
         }
     }
     pub(crate) fn finished(&self) -> bool {
@@ -253,6 +260,18 @@ impl Pet {
             return;
         }
         self.data.current = id;
+        if let Some(control) = dialogue::control(&text) {
+            let session = &self.data.chats[id].dialogue;
+            if !matches!(control, dialogue::Control::Vote(_))
+                || (self.data.profile.enabled && session.feedback.is_some())
+            {
+                self.talk_control(id, control);
+                return;
+            }
+        }
+        let session = &mut self.data.chats[id].dialogue;
+        session.feedback = None;
+        session.pending = None;
         match actions::run(&self.data, &text) {
             Ok(None) => {}
             action => {
@@ -295,7 +314,7 @@ impl Pet {
                 return;
             }
         }
-        self.data.adapt_to(&text);
+
         let local = commands::run(&mut self.data, &text, agenda::now());
         self.add(id, true, text);
         if let Some(reply) = local {
@@ -338,12 +357,14 @@ impl Pet {
             self.add(id, false, reply);
             return;
         }
+        let message = &self.data.chats[id].messages.last().unwrap().text;
+        if self.data.adapt && message.len() <= 256 {
+            let signal = message.clone();
+            self.data.adapt_to(&signal);
+        }
+        let prompt = self.data.conversation_prompt(id);
         let p = self.data.providers[self.data.active].connection(Some(&self.data.model));
-        let body = p.chat_body(
-            &self.data.model,
-            &self.data.prompt(),
-            &self.data.chats[id].messages,
-        );
+        let body = p.chat_body(&self.data.model, &prompt, &self.data.chats[id].messages);
         self.data.chats[self.data.current].working = Some("Pensando…");
         self.job(ctx, move || {
             Event::Answer(id, body.and_then(|bytes| p.reply(bytes)))
@@ -496,6 +517,13 @@ impl Pet {
                     }
                 }
                 Event::Answer(id, res) => {
+                    let d = &mut self.data.chats[id].dialogue;
+                    let sent = d.pending.take();
+                    d.feedback = if res.is_ok() && self.data.profile.enabled {
+                        sent
+                    } else {
+                        None
+                    };
                     self.data.chats[id].working = None;
                     match res {
                         Ok(text) => {
@@ -582,6 +610,7 @@ impl Pet {
                 });
                 self.data.chats.len() - 1
             });
+        self.data.chats[id].dialogue = Default::default();
         self.chat(id);
     }
     fn close_tab(&mut self, pos: usize) {

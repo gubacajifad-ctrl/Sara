@@ -7,6 +7,7 @@ pub(crate) mod motion;
 mod picker;
 pub(super) mod planner;
 mod settings;
+mod talk;
 mod transcript;
 use icons::Icon;
 const BG: Color32 = Color32::from_gray(23);
@@ -286,7 +287,19 @@ impl Pet {
                             None => self.record(ctx),
                             Some(_) if self.perched => {}
                             Some(_) if self.fox.sleeping() => self.fox.wake(&self.data.animation),
-                            Some(a) if self.data.animation.enabled(a) => self.fox.react(a),
+                            Some(a) if self.data.animation.enabled(a) => {
+                                self.fox.react(a);
+                                if a == Act::Pet
+                                    && self.data.profile.enabled
+                                    && !self.data.daily.companion
+                                    && self.alert.is_none()
+                                    && self.status().is_empty()
+                                    && !self.data.profile.ritual.trim().is_empty()
+                                {
+                                    self.notify(self.data.profile.ritual.clone());
+                                    self.until = Instant::now() + Duration::from_secs(4);
+                                }
+                            }
                             _ => {}
                         }
                     } else {
@@ -660,7 +673,50 @@ impl Pet {
             if empty {
                 let rect = ui.max_rect();
                 let center = pos2(rect.center().x, rect.top() + h - (h * 0.5).min(76.));
-                self.fox.draw(ui, center, 100., 0);
+                let can_pet = self.data.animation.enabled(Act::Pet) && !self.data.daily.companion;
+                if can_pet
+                    && ui
+                        .interact(
+                            Rect::from_center_size(center, Vec2::splat(94.)),
+                            ui.id().with("carinho"),
+                            Sense::click(),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .on_hover_text("Fazer cafuné")
+                        .clicked()
+                {
+                    self.cuddle = Some(Instant::now());
+                }
+                let elapsed = self
+                    .cuddle
+                    .map_or(u64::MAX, |v| v.elapsed().as_millis() as u64);
+                let petting = can_pet && elapsed < Act::Pet.length();
+                if petting {
+                    let pose = Act::Pet.pose(elapsed);
+                    self.fox.paint(ui, center, 100., pose);
+                    ctx.request_repaint_after(Duration::from_millis(pose.delay));
+                } else {
+                    self.fox.draw(ui, center, 100., 0);
+                }
+                let p = &self.data.profile;
+                if p.enabled && h > 140. {
+                    let caption = if petting && !p.ritual.trim().is_empty() {
+                        short(&p.ritual, 42)
+                    } else if !p.nickname.trim().is_empty() {
+                        format!("Oi, {}!", short(p.nickname.trim(), 24))
+                    } else {
+                        String::new()
+                    };
+                    if !caption.is_empty() {
+                        ui.painter().text(
+                            center + vec2(0., 54.),
+                            Align2::CENTER_TOP,
+                            caption,
+                            FontId::proportional(14.),
+                            PEACH,
+                        );
+                    }
+                }
             }
             for m in &chat.messages {
                 if m.mine {
@@ -799,6 +855,10 @@ impl Pet {
                 });
             });
         ui.horizontal(|ui| {
+            ui.add_enabled_ui(
+                self.mic.is_none() && self.data.chats[id].working.is_none(),
+                |ui| self.talk_menu(ui, id),
+            );
             let (icon, _) = ui.allocate_exact_size(Vec2::splat(18.), Sense::hover());
             Icon::Folder.draw(ui.painter(), icon.center(), 18., MUTED);
             let folder = self.data.chats[id].folder.as_deref();
@@ -823,6 +883,19 @@ impl Pet {
                     .on_hover_text(text);
             });
         });
+        if empty && height > 400. && self.mic.is_none() && self.data.chats[id].working.is_none() {
+            ui.add_space(8.);
+            ui.horizontal_wrapped(|ui| {
+                for scene in crate::app::dialogue::SCENES {
+                    if ui
+                        .button(RichText::new(scene.label()).color(PEACH))
+                        .clicked()
+                    {
+                        self.talk_control(id, crate::app::dialogue::Control::Start(scene));
+                    }
+                }
+            });
+        }
     }
 }
 #[cfg(test)]
@@ -902,6 +975,8 @@ mod tests {
         let (w, h) = (1280usize, 720usize);
         for (name, page) in [
             ("chat", Page::Chat),
+            ("perfil-sara", Page::Settings),
+            ("acolhimento", Page::Chat),
             ("modelos", Page::Chat),
             ("lista", Page::Settings),
             ("conversa", Page::Chat),
@@ -964,7 +1039,13 @@ mod tests {
                         .push(agenda::parse(sample, agenda::now()).unwrap().unwrap())
                 }
             }
+            if matches!(name, "perfil-sara" | "acolhimento") {
+                app.data.profile.enabled = true;
+                app.data.profile.nickname = "Lia".into();
+                app.data.profile.ritual = "Uma coisa de cada vez".into();
+            }
             app.section = match name {
+                "perfil-sara" => 0,
                 "preferencias" => 5,
                 "raposa" | "lista" => 6,
                 _ => 3,
@@ -1199,6 +1280,30 @@ mod tests {
         app.close_tab(0);
         assert_eq!(app.data.tabs.len(), 1);
         assert!(app.data.chats[app.data.current].draft.is_empty());
+        std::fs::remove_file(Data::path().unwrap()).unwrap();
+    }
+    #[test]
+    fn connection_shortcuts() {
+        let ctx = Context::default();
+        let mut app = Pet::new(&ctx, Data::default());
+        app.data.profile.enabled = true;
+        app.data.profile.nickname = "Lia".into();
+        let size = vec2(1280., 720.);
+        render(&ctx, &mut app, size, vec![]);
+        let output = render(&ctx, &mut app, size, vec![]);
+        let find = |name: &str| {
+            output.shapes.iter().find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == name => Some(t.pos + t.galley.size() / 2.),
+                _ => None,
+            })
+        };
+        assert!(find("Oi, Lia!").is_some());
+        assert!(find("Conversa").is_some());
+        let at = find("Dia difícil").unwrap();
+        click(&ctx, &mut app, at);
+        assert_eq!(app.data.chats[0].messages.len(), 1);
+        assert!(app.data.chats[0].working.is_none());
+        assert!(app.data.chats[0].dialogue.feedback.is_some());
         std::fs::remove_file(Data::path().unwrap()).unwrap();
     }
     #[test]

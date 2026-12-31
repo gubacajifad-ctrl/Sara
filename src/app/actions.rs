@@ -7,6 +7,10 @@ pub const NAMES: [&str; 3] = [
     "Abrir pasta do projeto",
 ];
 fn parse(text: &str) -> Option<(usize, &str)> {
+    // A user-reviewed conversation bookmark must not trigger an automatic web search.
+    if text.starts_with("Quero retomar este assunto — ") {
+        return None;
+    }
     let mut t = text
         .split_once("\n\nArquivo • ")
         .map_or(text, |v| v.0)

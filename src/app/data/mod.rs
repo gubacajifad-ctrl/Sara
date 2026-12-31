@@ -45,6 +45,8 @@ pub struct Message {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Chat {
     #[serde(skip)]
+    pub dialogue: super::dialogue::Session,
+    #[serde(skip)]
     pub working: Option<&'static str>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub draft: String,
@@ -71,6 +73,8 @@ impl Chat {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Data {
+    #[serde(default)]
+    pub profile: super::dialogue::Profile,
     #[serde(default)]
     pub animation: super::ui::motion::Preferences,
     #[serde(default)]
@@ -100,6 +104,7 @@ pub struct Data {
 impl Default for Data {
     fn default() -> Self {
         Self {
+            profile: Default::default(),
             animation: Default::default(),
             daily: Default::default(),
             voice: Voice::default(),
@@ -142,17 +147,42 @@ impl Default for Data {
 }
 impl Data {
     pub fn adapt_to(&mut self, text: &str) {
-        if !self.adapt {
+        if !self.adapt || text.len() > 256 || text.contains(['\n', '\r']) {
             return;
         }
-        let t = text.to_lowercase();
+        let t = super::commands::fold(text);
+        let t = t
+            .trim_start_matches("sara, ")
+            .trim_start_matches("por favor, ");
+        if ![
+            "detalhe",
+            "explique",
+            "resuma",
+            "seja mais",
+            "mais detalhes",
+            "menos detalhes",
+            "prefiro",
+            "com exemplo",
+            "sem exemplo",
+            "de exemplo",
+            "mostre exemplo",
+            "use exemplo",
+            "quero mais detalhes",
+        ]
+        .iter()
+        .any(|k| t.starts_with(k))
+        {
+            return;
+        }
         for (i, (more, less)) in [("detalh", "resum"), ("exemplo", "sem exemplo")]
             .iter()
             .enumerate()
         {
             let s = &mut self.scores[i];
             *s = (*s
-                + if t.contains(less) {
+                + if t.contains(less)
+                    || (i == 0 && (t.contains("menos detalhes") || t.contains("mais breve")))
+                {
                     -1
                 } else if t.contains(more) {
                     1

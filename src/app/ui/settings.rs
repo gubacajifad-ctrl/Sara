@@ -25,7 +25,7 @@ const PAGES: [(usize, Icon, &str, &str, &str); 7] = [
         Icon::User,
         "Persona",
         "Personalize o jeito de conversar da Sara.",
-        "preferências personalidade estilo detalhes exemplos",
+        "preferências personalidade estilo detalhes exemplos perfil conversa apoio escuta cafuné assuntos",
     ),
     (
         1,
@@ -442,7 +442,74 @@ impl Pet {
             }
         }
     }
+    fn connection_settings(&mut self, ui: &mut Ui) {
+        use crate::app::dialogue::{SCENES, STYLES};
+        heading(ui, "Meu perfil de conversa");
+        let mut clear = false;
+        tile().show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            let profile = &mut self.data.profile;
+            if switch(ui,&mut profile.enabled,"Aprender com meu feedback").changed(){
+                for chat in &mut self.data.chats{chat.dialogue.feedback=None; chat.dialogue.pending=None;chat.dialogue.scene=None;}
+            }
+            description(ui,"Use Ajudou ou Não ajudou em Conversa. O perfil fica neste PC. O modelo recebe o estilo e o contexto do chat. Pausar mantém os ajustes.");
+            if profile.enabled{
+                ui.separator();
+                ui.label("Como quer aparecer na saudação?");
+                ui.add(TextEdit::singleline(&mut profile.nickname).hint_text("Apelido opcional").char_limit(32).desired_width(f32::INFINITY));
+                ui.label("Frase que você quer ver ao fazer cafuné");
+                ui.add(TextEdit::singleline(&mut profile.ritual).hint_text("Um lembrete gentil para você").char_limit(64).desired_width(f32::INFINITY));
+                ui.separator();
+                description(ui,"Em Automático, cada avaliação ajusta apenas a situação escolhida. Uma escolha manual tem prioridade. Você pode mudar o jeito de conversar em cada chat.");
+                choose(ui,"Ao decidir, valorizar",&mut profile.priority,&crate::app::dialogue::VALUES);
+                description(ui,"Se você escolher uma prioridade, o modelo a receberá em conversas sobre decisões. Use “Perguntar na hora” para não enviar nenhuma.");
+                for scene in SCENES{
+                    ui.push_id(scene as usize,|ui|{
+                        let mut i=profile.preferred[scene as usize] as usize;
+                        choose(ui,scene.label(),&mut i,&STYLES.map(|s|s.label()));
+                        profile.preferred[scene as usize]=STYLES[i];
+                        let [a,b,c]=profile.scores(scene);
+                        ui.horizontal_wrapped(|ui|{
+                            ui.label(RichText::new(format!("{} · escuta {a:+} · reflexão {b:+} · ação {c:+}",profile.style(scene).label())).small().color(MUTED));
+                            if ui.small_button("Redefinir").clicked(){profile.reset(scene);}
+                        });
+                    });
+                }
+                ui.separator();
+                ui.label(RichText::new("Assuntos para retomar").strong());
+                description(ui,"Até seis assuntos. Nada é enviado automaticamente. Em Conversa, escolha um para abrir um rascunho. Enviar inclui o assunto no histórico e na mensagem ao provedor.");
+                let mut remove=None;
+                for (i,topic) in profile.topics.iter().enumerate(){
+                    ui.push_id(i,|ui|{ui.horizontal_wrapped(|ui|{
+                        if ui.small_button("Remover").clicked(){remove=Some(i);}
+                        ui.label(topic);
+                    });});
+                }
+                if let Some(i)=remove{profile.topics.remove(i);}
+                ui.add(TextEdit::singleline(&mut self.topic_draft).char_limit(120).desired_width(f32::INFINITY).hint_text("Ex. preparar minha primeira exposição"));
+                if ui.add_enabled(!self.topic_draft.trim().is_empty()&&profile.topics.len()<6,Button::new("Guardar assunto")).clicked(){
+                    let old=profile.topics.len();
+                    let msg=profile.remember(&self.topic_draft);
+                    if old!=profile.topics.len(){self.topic_draft.clear();}
+                    self.notify(msg);
+                }
+            }
+            ui.separator();
+            if self.erase_profile{
+                ui.label("Apagar apelido, frase, assuntos e avaliações? As conversas e rascunhos serão mantidos.");
+                ui.horizontal_wrapped(|ui|{
+                    if ui.button("Confirmar exclusão").clicked(){clear=true;}
+                    if ui.button("Cancelar").clicked(){self.erase_profile=false;}
+                });
+            }else if ui.button("Apagar perfil de conversa…").clicked(){self.erase_profile=true;}
+        });
+        if clear {
+            self.clear_profile();
+        }
+    }
+
     fn persona(&mut self, ui: &mut Ui) {
+        self.connection_settings(ui);
         heading(ui, "Instruções da Sara");
         tile().show(ui, |ui| {
             ui.set_min_width(ui.available_width());

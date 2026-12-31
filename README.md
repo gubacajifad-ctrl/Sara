@@ -26,7 +26,13 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Fox na versão 1.2.2
+## Conversa adaptativa na versão 1.3.0
+
+Em **Configurações → Persona**, ative **Aprender com meu feedback** e salve. Experimente **Dia difícil**, **Decisão** ou **Conquista** e use **Ajudou** ou **Não ajudou** no menu **Conversa**. Cada situação tem preferências independentes. Você pode escolher um estilo manualmente, pausar o aprendizado ou apagar o perfil.
+
+O perfil fica neste computador. O provedor de conversa recebe o contexto do chat, o estilo de resposta e, em decisões, a prioridade que você escolher. Veja [como funciona a personalização](docs/vinculo-e-personalizacao.md).
+
+## Voz na versão 1.2.2
 
 A sensibilidade **Automática** ajusta a detecção de voz ao volume e ao ruído de fundo. O envio de áudio em blocos reduz a memória temporária usada na transcrição local. A agenda também reconhece “a manhã às 9 horas” como amanhã quando o reconhecimento de voz separa a palavra. Confira a data e a hora exibidas, especialmente em locais barulhentos.
 

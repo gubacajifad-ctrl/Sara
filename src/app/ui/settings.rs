@@ -536,7 +536,7 @@ impl Pet {
                 ui,
                 "Sensibilidade",
                 &mut v.sensitivity,
-                &["Normal", "Voz baixa", "Ambiente ruidoso"],
+                &["Automática", "Voz baixa", "Ambiente ruidoso"],
             );
             ui.separator();
             choose(

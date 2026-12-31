@@ -460,7 +460,11 @@ fn details(raw: &[&str], w: &[&str], now: NaiveDateTime, reminder: bool) -> Pars
                 relative = Some(now + TimeDelta::seconds(secs));
             }
             len = pos + 2;
-        } else if word == "a" && get(1) == "manha" && day.is_none() && i + 2 == w.len() {
+        } else if word == "a"
+            && get(1) == "manha"
+            && day.is_none()
+            && (i + 2 == w.len() || (matches!(get(2), "as" | "a") && clock(get(3)).is_some()))
+        {
             // O reconhecimento pode separar "amanhã" em "a manhã".
             day = Some(today + TimeDelta::days(1));
             len = 2;
@@ -1004,4 +1008,30 @@ fn relative_days() {
                 .and_hms_opt(hour, 0, 0)
         );
     }
+}
+
+#[test]
+fn split_tomorrow_before_time() {
+    let at = NaiveDate::from_ymd_opt(2026, 12, 31)
+        .unwrap()
+        .and_hms_opt(7, 0, 0)
+        .unwrap();
+    for phrase in [
+        "Me lembre de ligar para minha mãe a manhã às 9 horas.",
+        "Me lembre de ligar para minha mãe amanhã às nove.",
+    ] {
+        let t = parse(phrase, at).unwrap().unwrap();
+        assert_eq!(t.title, "ligar para minha mãe");
+        assert_eq!(
+            t.due(),
+            NaiveDate::from_ymd_opt(2027, 1, 1)
+                .unwrap()
+                .and_hms_opt(9, 0, 0)
+        );
+    }
+    let t = parse("Me lembre de reservar a manhã inteira hoje às 9h", at)
+        .unwrap()
+        .unwrap();
+    assert_eq!(t.day, Some(at.date()));
+    assert_eq!(t.title, "reservar a manhã inteira");
 }

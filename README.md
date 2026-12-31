@@ -26,7 +26,9 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Fox na versão 1.2.1
+## Fox na versão 1.2.2
+
+A sensibilidade **Automática** ajusta a detecção de voz ao volume e ao ruído de fundo. O envio de áudio em blocos reduz a memória temporária usada na transcrição local. A agenda também reconhece “a manhã às 9 horas” como amanhã quando o reconhecimento de voz separa a palavra. Confira a data e a hora exibidas, especialmente em locais barulhentos.
 
 O calendário e os filtros fazem menos trabalho a cada atualização. A Sara entende “em dois dias” e “daqui a dois dias às 8h”, corrige o temporizador de meia hora e mantém as referências da pesquisa quando a síntese em português não está disponível.
 

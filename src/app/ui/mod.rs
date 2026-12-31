@@ -8,6 +8,7 @@ pub(crate) mod motion;
 mod outfit;
 mod picker;
 pub(super) mod planner;
+pub(super) mod play;
 mod settings;
 mod talk;
 mod transcript;
@@ -163,6 +164,14 @@ fn short(s: &str, n: usize) -> String {
 impl Pet {
     pub fn mini(&mut self, root: &mut Ui) {
         let ctx = &root.ctx().clone();
+        if self.playroom.is_some() {
+            if self.alert.is_none() {
+                self.play(root);
+                return;
+            }
+            self.playroom = None;
+            self.wardrobe = false;
+        }
         if self.wardrobe {
             self.accessories(root);
             return;
@@ -178,6 +187,11 @@ impl Pet {
                         Sense::click_and_drag(),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand);
+                if r.middle_clicked() && self.alert.is_none() {
+                    self.start_play();
+                    ctx.request_repaint();
+                    return;
+                }
                 if r.drag_started_by(PointerButton::Primary) {
                     self.wake_on_drop = self.perched || self.fox.sleeping();
                     self.fox.reset();

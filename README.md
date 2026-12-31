@@ -26,6 +26,17 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
+## Sara 1.11.0 — Brincar com a Fox
+
+Clique com o botão do meio na Fox ou dê dois cliques com o botão direito e escolha **Brincar** abaixo dela.
+
+- **Bolinha** — clique no cenário para lançar a bola e veja a Fox correr atrás dela.
+- **Pena** — mova o mouse pelo cenário para a Fox perseguir a pena. Passe perto do alto para ela pular.
+- **Bolhas** — clique nas bolhas antes da Fox. Cada um tem seu próprio placar.
+- **Petisco** — clique para colocar um morango no chão.
+
+Pressione **Esc** ou clique em **×** para sair. O placar recomeça quando você troca de brincadeira ou fecha o painel. As corridas ficam dentro do painel e não contam como passeios automáticos.
+
 ## Sara 1.10.0 — Guarda-roupa da Fox
 
 ![Dez combinações de roupas e acessórios](docs/guarda-roupa.png)

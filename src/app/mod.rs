@@ -53,6 +53,7 @@ pub(crate) struct Pet {
     sidebar: bool,
     fox: fox::Fox,
     pub(crate) wardrobe: bool,
+    playroom: Option<ui::play::Room>,
     pub(crate) perched: bool,
     wake_on_drop: bool,
     pending_click: Option<(Instant, Option<Act>)>,
@@ -114,6 +115,7 @@ impl Pet {
             styling: false,
             wardrobe_slot: 0,
             wardrobe: false,
+            playroom: None,
             perched: false,
             wake_on_drop: false,
             pending_click: None,
@@ -247,6 +249,7 @@ impl Pet {
         self.compact_chat = full;
         self.return_compact = false;
         self.wardrobe = false;
+        self.playroom = None;
         self.pending_click = None;
         if !full {
             self.save();

@@ -427,7 +427,7 @@ impl Pet {
             &mut p.frequency,
             &["Desativada", "Discreta", "Natural", "Animada"],
         );
-        ui.colored_label(DIM,"Esquerdo para voz • Duplo esquerdo para abrir • Direito na cabeça para cafuné ou no corpo para dormir • Duplo direito para acessórios");
+        ui.colored_label(DIM,"Esquerdo para voz • Duplo esquerdo para abrir • Direito na cabeça para cafuné ou no corpo para dormir • Botão do meio para brincar • Duplo direito para acessórios");
         ui.horizontal(|ui| {
             ui.label("Dormir após");
             ui.add(

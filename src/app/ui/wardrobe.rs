@@ -79,7 +79,20 @@ impl Pet {
                 ui.separator();
                 ui.horizontal(|ui| {
                     let (rect, _) = ui.allocate_exact_size(vec2(113., 103.), Sense::hover());
-                    self.fox.draw(ui, rect.center(), 99., 24);
+                    self.fox.draw(ui, rect.center() - vec2(0., 13.), 75., 24);
+                    if ui
+                        .put(
+                            Rect::from_center_size(
+                                rect.center_bottom() - vec2(0., 12.),
+                                vec2(95., 24.),
+                            ),
+                            Button::new(RichText::new("Brincar").color(PEACH)),
+                        )
+                        .clicked()
+                    {
+                        self.start_play();
+                        ctx.request_repaint();
+                    }
                     ui.vertical(|ui| {
                         ui.add_space(4.);
                         let slot = self.wardrobe_slot;

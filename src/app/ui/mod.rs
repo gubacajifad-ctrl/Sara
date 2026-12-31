@@ -5,11 +5,13 @@ pub(super) mod dashboard;
 mod icons;
 mod memory;
 pub(crate) mod motion;
+mod outfit;
 mod picker;
 pub(super) mod planner;
 mod settings;
 mod talk;
 mod transcript;
+mod wardrobe;
 use icons::Icon;
 const BG: Color32 = Color32::from_gray(23);
 const SIDE: Color32 = Color32::from_gray(29);
@@ -159,75 +161,6 @@ fn short(s: &str, n: usize) -> String {
     }
 }
 impl Pet {
-    fn accessories(&mut self, root: &mut Ui) {
-        let ctx = root.ctx().clone();
-        let before = (self.data.animation.hat, self.data.animation.corner);
-        CentralPanel::default()
-            .frame(Frame::NONE.fill(SIDE).corner_radius(15).inner_margin(10))
-            .show_inside(root, |ui| {
-                compact(ui);
-                ui.spacing_mut().button_padding = vec2(8., 3.);
-                ui.spacing_mut().item_spacing = vec2(6., 4.);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Acessórios da Fox").size(16.).strong());
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("  ×  ").on_hover_text("Fechar").clicked()
-                            || ctx.input(|i| i.key_pressed(Key::Escape))
-                        {
-                            self.wardrobe = false;
-                        }
-                    });
-                });
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(vec2(90., 86.), Sense::hover());
-                    self.fox.draw(ui, rect.center(), 86., 24);
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            for (i, name) in ["Sem gorro", "Pompom", "Tricô"].iter().enumerate() {
-                                ui.selectable_value(&mut self.data.animation.hat, i as u8, *name);
-                            }
-                        });
-                        ui.add_space(3.);
-                        ui.colored_label(PEACH, "Galho de descanso");
-                        ui.horizontal(|ui| {
-                            for (i, name) in ["Retirar", "↖", "↗", "↙", "↘"].iter().enumerate()
-                            {
-                                ui.selectable_value(
-                                    &mut self.data.animation.corner,
-                                    i as u8,
-                                    *name,
-                                )
-                                .on_hover_text(
-                                    [
-                                        "Sem galho",
-                                        "Superior esquerdo",
-                                        "Superior direito",
-                                        "Inferior esquerdo",
-                                        "Inferior direito",
-                                    ][i],
-                                );
-                            }
-                        });
-                    });
-                });
-                ui.label(
-                    RichText::new("Feche e arraste a Fox até o galho para dormir.")
-                        .size(13.)
-                        .color(MUTED),
-                );
-            });
-        if before != (self.data.animation.hat, self.data.animation.corner) {
-            if before.1 != self.data.animation.corner {
-                if self.perched {
-                    self.fox.wake(&self.data.animation);
-                }
-                self.perched = false;
-            }
-            self.fox.dress(&ctx, self.data.animation.hat);
-            self.save();
-            ctx.request_repaint();
-        }
-    }
     pub fn mini(&mut self, root: &mut Ui) {
         let ctx = &root.ctx().clone();
         if self.wardrobe {
@@ -1063,6 +996,7 @@ mod tests {
             ("habitos", Page::Daily),
             ("preferencias", Page::Settings),
             ("raposa", Page::Settings),
+            ("vestuario", Page::Settings),
             ("balao", Page::Chat),
         ] {
             let ctx = Context::default();
@@ -1203,6 +1137,12 @@ mod tests {
                     7
                 }
                 "preferencias" => 5,
+                "vestuario" => {
+                    app.styling = true;
+                    app.data.animation.look = outfit::SETS[4].1;
+                    app.fox.dress(&ctx, app.data.animation.look);
+                    6
+                }
                 "raposa" | "lista" => 6,
                 _ => 3,
             };

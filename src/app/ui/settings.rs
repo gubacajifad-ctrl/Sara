@@ -11,7 +11,7 @@ const PAGES: [(usize, Icon, &str, &str, &str); 8] = [
         Icon::Paw,
         "Raposa",
         "Ajuste os gestos da Sara. Clique no nome para testar uma animação.",
-        "pet frequência animação movimentos sprites carinhos",
+        "pet frequência animação movimentos sprites carinhos guarda-roupa roupas acessórios gorro cauda vestir",
     ),
     (
         5,
@@ -341,6 +341,10 @@ impl Pet {
         });
         ui.add(Label::new(RichText::new(*subtitle).color(DIM)).wrap());
         if self.section == 6 {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.styling, false, "Movimento");
+                ui.selectable_value(&mut self.styling, true, "Guarda-roupa");
+            });
             self.fox.show_preview(ui);
         }
         let bounds = ui.available_rect_before_wrap();
@@ -353,7 +357,7 @@ impl Pet {
         );
         panel.set_clip_rect(body);
         ScrollArea::vertical()
-            .id_salt("body")
+            .id_salt(("body", self.styling))
             .auto_shrink([false, false])
             .show(&mut panel, |ui| {
                 ui.set_width(ui.available_width() - 12.);
@@ -367,6 +371,7 @@ impl Pet {
                     2 => self.computer(ui),
                     3 => self.voice_options(ui),
                     5 => self.daily_settings(ui),
+                    6 if self.styling => self.style_fox(ui),
                     6 => self.fox_settings(ui),
                     _ => self.models(ui, ctx),
                 }

@@ -26,6 +26,14 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
+## Sara 1.10.0 — Guarda-roupa da Fox
+
+![Dez combinações de roupas e acessórios](docs/guarda-roupa.png)
+
+Em **Configurações → Raposa → Guarda-roupa**, misture cinco camadas, escolha cores e teste as animações. Salve para usar o mesmo visual no pet e no chat. Para uma troca rápida, dê dois cliques com o botão direito na raposa. A aba **Galho** continua no mesmo menu.
+
+As peças usam a grade original de 48 × 48 pixels. O catálogo e as [instruções para criar novos acessórios](roupas/LEIA-ME.txt) ficam na pasta **roupas** ao lado do executável. As roupas do corpo seguem máscaras internas. Durante a virada, o enfeite da cauda fica oculto junto com ela.
+
 ## Sara 1.9.0 — Memórias em 3D
 
 A Sara começa no máximo três passeios espontâneos em qualquer período de 30 minutos. O horário do próximo passeio é salvo no perfil. Arrastar a raposa ou mover uma janela onde ela está apoiada continua disponível.
@@ -96,7 +104,7 @@ A Sara protege os dados locais com DPAPI do Windows. Use o campo de chave da API
 
 ## Fox na versão 1.1.0
 
-- Dois cliques com o botão direito abrem os gorros e o galho. Escolha um canto e arraste a Fox até lá.
+- Dois cliques com o botão direito abrem o guarda-roupa rápido e o galho. Escolha um canto e arraste a Fox até lá.
 - Clique com o direito na cabeça para fazer cafuné ou no corpo para iniciar uma soneca. Ao despertar ou sair do galho, a Fox se espreguiça.
 - Em **Configurações → Raposa**, ajuste o tempo de inatividade antes da soneca entre 10 e 3600 segundos. O padrão é 60 segundos.
 - O painel **Dia a dia** reúne foco, notas, hábitos e resumo. A agenda e os temporizadores usam o relógio local.

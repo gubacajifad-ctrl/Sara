@@ -15,7 +15,13 @@ fn render_every_activity() {
     let mut count = 0;
     let mut total = Duration::ZERO;
     for hat in 0..=2 {
-        fox.dress(&ctx, hat);
+        fox.dress(
+            &ctx,
+            Look {
+                hat,
+                ..Default::default()
+            },
+        );
         for &(_, items) in GROUPS {
             for &(action, label) in items {
                 let mut hashes = BTreeSet::new();
@@ -185,8 +191,8 @@ fn wardrobe_layout() {
     let mut renderer = EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false);
     let mut pixels = vec![[0u8; 4]; 414 * 166];
     for h in 0..3 {
-        app.data.animation.hat = h;
-        app.fox.dress(&ctx, h);
+        app.data.animation.look.hat = h;
+        app.fox.dress(&ctx, app.data.animation.look);
         let out = ctx.run_ui(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(414., 166.))),

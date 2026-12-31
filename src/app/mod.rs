@@ -46,6 +46,8 @@ pub(crate) struct Pet {
     full: bool,
     compact_chat: bool,
     graph_open: bool,
+    styling: bool,
+    wardrobe_slot: usize,
     return_compact: bool,
     exit_requested: bool,
     sidebar: bool,
@@ -109,6 +111,8 @@ impl Pet {
             sidebar: false,
             fox,
             graph_open: false,
+            styling: false,
+            wardrobe_slot: 0,
             wardrobe: false,
             perched: false,
             wake_on_drop: false,
@@ -689,7 +693,7 @@ impl Pet {
             self.mini(root);
             return;
         }
-        self.fox.dress(ctx, self.data.animation.hat);
+        self.fox.dress(ctx, self.data.animation.look);
         self.events(ctx);
         if self.full {
             if self.compact_chat && self.page != Page::Chat {

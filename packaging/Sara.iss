@@ -1,5 +1,5 @@
 ﻿#ifndef Version
-#define Version "1.9.0"
+#define Version "1.10.0"
 #endif
 #define ModelHash GetSHA256OfFile(SourcePath + "\..\voz\modelos\base-q8.bin")
 [Setup]
@@ -48,6 +48,8 @@ ButtonInstall=&Instalar
 FinishedHeadingLabel=Sara instalada
 FinishedLabel=A Sara já pode ser aberta pelo menu Iniciar.%n%nDê dois cliques na raposa e escolha um provedor de conversa em Configurações. Para falar, clique com o botão esquerdo na raposa.
 [Files]
+Source: "..\roupas\pecas.fox"; DestDir: "{app}\roupas"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\roupas\LEIA-ME.txt"; DestDir: "{app}\roupas"; Flags: ignoreversion
 Source: "..\assets\Font-Awesome-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\setup\Sara.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Sara.ico"; DestDir: "{app}"; Flags: ignoreversion

@@ -1,0 +1,49 @@
+GUARDA-ROUPA DA FOX
+
+Abra Configurações → Raposa → Guarda-roupa. Escolha uma peça e uma cor por
+camada. O círculo riscado restaura a cor original. Use as prévias de movimento
+para conferir o encaixe. Salve as configurações. No modo pequeno, dois
+cliques com o botão direito abrem o seletor rápido, que salva as trocas.
+
+COMO DESENHAR UMA PEÇA
+
+Abra pecas.fox em um editor de texto UTF-8. Faça uma cópia antes de editar.
+Para criar outra peça, acrescente um bloco ao fim do arquivo. Exemplo de
+estrela para a cabeça, com a cor Mel:
+
+@cabeca 40 -3 4 3 Estrelinha
+...h...
+..hhh..
+hhhyhhh
+.mmmhm.
+..mmm..
+.md.dm.
+
+Salve o arquivo e clique em Recarregar sprites no guarda-roupa completo.
+O cabeçalho tem cinco campos e um nome:
+
+@camada número deslocamentoX deslocamentoY paleta Nome da peça
+
+Camada: cabeca, rosto, pescoco ou cauda (sem acentos).
+Número: 1 a 255. Use 40 ou maior para suas criações. O número identifica
+a peça salva. Não repita números na mesma camada. Um número já usado no
+catálogo interno substitui o desenho original em vez de criar outra opção.
+X e Y: inteiros de -47 a 47. Direita e baixo são positivos.
+Paleta: 1 Cereja, 2 Lagoa, 3 Mel, 4 Jeans, 5 Lavanda, 6 Noite, 7 Folha,
+8 Rosa, 9 Marfim. O nome pode ter até 26 caracteres.
+
+Cada caractere é um pixel. Desenhe até 48 linhas de até 48 pixels.
+. transparente   # contorno   h luz   m base   d sombra
+w creme          s bege       y dourado        r vermelho
+
+A origem da cabeça fica 23 pixels acima do nariz. A do rosto fica entre
+os olhos. As outras origens seguem o peito e a cauda. Não repita as imagens
+para cada movimento. A Sara acompanha as poses e espelha as peças.
+A cauda fica oculta durante a virada de costas. Ao dormir, parte da gola
+fica atrás do focinho. As roupas do corpo são máscaras internas ajustadas
+ao contorno e às patas. Não são editadas neste arquivo.
+
+O arquivo inteiro pode ter até 128 KiB. Use pontos em vez de espaços para
+os pixels vazios. Se houver erro, a recarga conserva as peças anteriores.
+Sem o arquivo válido, a Sara inicia com o catálogo interno. Para voltar
+ao original, renomeie pecas.fox e reinicie. Guarde a cópia das suas peças.

@@ -1,0 +1,255 @@
+@cabeca 1 -8 0 1 Pompom
+.......www.......
+......wwwww......
+.......www.......
+......hhmmd......
+.....hhmmmmd.....
+....hhmmmmmdd....
+...hhmmmmmmmdd...
+..hhmmmmmmmmmdd..
+.hmmmmmmmmmmmddd.
+.mmmmmmmmmmmmddd.
+wwwwwwwwwwwwwwwww
+wsssssssssssssssw
+.sssssssssssssss.
+.###############.
+@cabeca 2 -8 2 2 Tricô
+.....hhhhhhh.....
+....hhmmmmmmd....
+...hhmmmmmmmdd...
+..hhmmmmmmmmmdd..
+.hmwwmmwwmmwwmdd.
+.hmwwmmwwmmwwmdd.
+.hmmmmmmmmmmmdd..
+hhhhhhhhhhhhhhhhh
+hmhmhmhmhmhmhmhmd
+hmhmhmhmhmhmhmhmd
+.ddddddddddddddd.
+.###############.
+@cabeca 3 -9 2 3 Coroa
+.........#.........
+........#w#........
+.#......#h#......#.
+#h#....#hmh#....#h#
+#mh#..#hmmmh#..#hm#
+.dmh##hmmwmmh##hmd.
+.dmmhhmmwrwmmhhmmd.
+..dmmmmmmwmmmmmmd..
+..dhhhhhhhhhhhhhd..
+..#ddddddddddddd#..
+...#############...
+@cabeca 4 -11 3 5 Boina
+............###.......
+...........#md#.......
+.......####mh######...
+....###hhhhhmmmmmmm##.
+..##hhmmmmmmmmmmmmmdm#
+.#hhmmmmmmmmmmmmmmddd#
+#hmmmmmmmmmmmmmmdddd#.
+#mmmddddddddddddddd#..
+.###ddddddddddddd##...
+....#############.....
+@cabeca 5 -11 1 6 Cartola
+.....###########.....
+....#hhmmmmmmmmd#....
+....#hmmmmmmmmdd#....
+....#hmmmmmmmmdd#....
+....#hmmmmmmmmdd#....
+....#hmmmmmmmmdd#....
+....#rrrwwrrrrrr#....
+....#rrwyywrrrrr#....
+.####rrrwwrrrrrr####.
+#hhhhhhhhhhhhmmmmmmm#
+#mmmmmmmmmmmmmdddddd#
+.###################.
+@cabeca 6 -12 1 4 Boné
+.......#########.....
+.....##hhhhmmmmm##...
+....#hhmmmmmmmmmdm#..
+...#hhmmmmmmmmmmddm#.
+...#hmmmmmwwwmmmddd#.
+...#hmmmmwwwwmmmmdd#.
+..##mmmmmwwmmmmmmdd#.
+.##hhhhhhhhhhhhhddd#.
+#hmmmmmmmmmmmmmmm###.
+.###############.....
+@cabeca 7 -6 0 7 Broto
+.........####.
+.####...#hhhm#
+#hhhh#.#hmmd#.
+#mmmmm#hmd##..
+.##ddmm###....
+...###m#......
+.....#m#......
+.....#d#......
+.....#d#......
+@cabeca 8 4 5 8 Flor
+...###...
+..#whh#..
+###hmm###
+#wmmyymh#
+#hmmyymh#
+.##mmmd#.
+..#hmd##.
+...###...
+@cabeca 9 -11 0 5 Feiticeira
+..........#####.......
+.........#hhmmd#......
+........#hmmd##.......
+.......#hmmmd#........
+......#hmmmwmd#.......
+.....#hmwmwywmd#......
+.....#hmmymwmmmd#.....
+....#hmmwmmmmmmmd#....
+....#rrrrryyyrrrr#....
+...#rrrrrywmwyrrrr#...
+.##hhhhhhyyyyyhhhhh##.
+#hmmmmmmmmmmmmmmmmmmd#
+.##dddddddddddddddd##.
+...################...
+@cabeca 10 -10 2 1 Laço
+.####.......####.
+#hhhh##...##hhhh#
+#hmmmmh###hmmmmd#
+#hmmmmdhhhdmmmmd#
+#hmmmmdmmmdmmmmd#
+#mmmmd#ddd#dmmmd#
+.####.#####.####.
+@rosto 1 -11 -4 6 Redondos
+..#####.........#####..
+.#h....#.......#h....#.
+#h......#.....#h......#
+#.......#######.......#
+#.......#.....#.......#
+.#.....#.......#.....#.
+..#####.........#####..
+@rosto 2 -12 -4 6 Escuros
+#########################
+.#hhwwmmmm########wwhmm#.
+.#mwwmmmdd#...#mmwwmddd#.
+.#wwmmmddd#...#mwwmdddd#.
+..#mmdddd#.....#mmdddd#..
+...######.......######...
+@rosto 3 -12 -4 4 Aviador
+..########.....########..
+.#hhhhhhhm#####hhhhhhhm#.
+#h#.....#md###mh#.....#m#
+#h#.....#md...mh#.....#m#
+#h#.....#md...mh#.....#m#
+.#m#####md#...#m#####md#.
+..#dddddd#.....#dddddd#..
+...######.......######...
+@rosto 4 -11 1 8 Bochechas
+.hhmm.............mmhh.
+.mmmh.............hmmm.
+@rosto 5 -11 1 6 Sardas
+.m.d...............d.m.
+..d.................d..
+@rosto 6 -11 -4 3 Monóculo
+..#####...
+.#whhhh#..
+#h.....m#.
+#h.....m#.
+#h.....m#.
+.#mmmmm#..
+..#####...
+..y.......
+...y......
+@pescoco 1 -6 0 1 Gravata-borboleta
+.###.....###.
+#hhh##.##hhh#
+#hmmm#h#mmmd#
+#hmmdhmhdmmd#
+#mmm#ddd#ddd#
+.###.###.###.
+@pescoco 2 -9 -1 2 Cachecol
+.#...............#.
+#h##...........##m#
+#hhh###########mmm#
+.#mmhhhhhhhhhmmmdd#
+..#mmmmmmmmmmdddd#.
+...##dddddddmhmmd#.
+.....#######mhmm#..
+...........#wwww#..
+...........#mhmmd#.
+...........#ddddd#.
+............#####..
+@pescoco 3 -8 0 1 Lenço
+##.............##
+#h#############m#
+.#hhhhhhhhhhhmd#.
+..#mmmmmmmmddd#..
+...##mmmwmdd##...
+.....##myd##.....
+.......###.......
+@pescoco 4 -7 0 3 Guizo
+##...........##
+.d##.......##d.
+..dd#######dd..
+....##hhh##....
+.....#hwmd#....
+.....#hmmd#....
+.....##d#d#....
+......####.....
+@pescoco 5 -5 0 4 Gravata
+..#######..
+..#hhmmd#..
+...#mmd#...
+....#d#....
+...#hmd#...
+...#hmd#...
+...#hmd#...
+....#d#....
+.....#.....
+@pescoco 6 -8 0 8 Gola de renda
+##.............##
+#h#############h#
+#wwhmmmmmmmmmhw#.
+.#www#wwwww#www#.
+..###.#www#.###..
+.......###.......
+@cauda 1 -5 -3 8 Lacinho
+.###...###.
+#hhh#.#hhh#
+#hmmh#hmmd#
+#mmmhyhmmd#
+#ddd#m#ddd#
+.###d.d###.
+..#d...d#..
+@cauda 2 -4 -4 3 Estrela
+....#....
+...#w#...
+...#h#...
+###hhh###
+#hhwhhmm#
+.#hhmmd#.
+..#hmd#..
+.#md#md#.
+.###.###.
+@cauda 3 -4 -4 1 Coração
+.###.###.
+#hhh#hhh#
+#hwmmmmd#
+#hmmmmmd#
+.#mmmmd#.
+..#mmd#..
+...#d#...
+....#....
+@cauda 4 -4 -4 2 Argola
+..####...
+.#hhww##.
+#h###hhm#
+#h...##m#
+#m....#d#
+.#mm##dd#
+..#dddd#.
+...####..
+@cauda 5 -4 -4 7 Folhas
+.....####
+....#whm#
+.##.#hmd#
+#hh#mm##.
+#hmm#d#..
+.#mmd#...
+..###d#..
+.....##..

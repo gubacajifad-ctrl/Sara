@@ -1,4 +1,5 @@
 use super::motion::{Act, GazeTarget, Motion, Pose, Preferences};
+use super::outfit::{Closet, Look};
 use egui::*;
 use std::time::{Duration, Instant};
 const SIDE: usize = 48;
@@ -22,7 +23,7 @@ fn atlas_slot(frame: usize) -> usize {
 const BASE: &[u8; 68 + WIDTH * SIDE * 4] = include_bytes!("../../../assets/fox.idx");
 const EXTRA: &[u8; 29 * SIDE * SIDE] = include_bytes!("../../../assets/expressions.idx");
 
-fn pixel(frame: usize, x: usize, y: usize) -> [u8; 4] {
+pub(super) fn pixel(frame: usize, x: usize, y: usize) -> [u8; 4] {
     let index = match frame {
         0..20 => BASE[68 + (frame / 5 * SIDE + y) * WIDTH + frame % 5 * SIDE + x],
         20..49 => EXTRA[((frame - 20) * SIDE + y) * SIDE + x],
@@ -30,97 +31,6 @@ fn pixel(frame: usize, x: usize, y: usize) -> [u8; 4] {
     };
     let i = usize::from(index) * 4;
     BASE[i..i + 4].try_into().unwrap()
-}
-// Head anchors in sprite pixels, before mirroring and DPI scaling.
-fn dressed(hat: u8, f: usize, x: usize, y: usize) -> [u8; 4] {
-    let base = pixel(f, x, y);
-    if !(1..=2).contains(&hat) || f > 48 {
-        return base;
-    }
-    let (cx, cy) = match f {
-        29..=36 => (16, 3 + [0, 1, 0, -1][(f - 29) % 4]),
-        37 => (16, 4),
-        48 => (24, 3),
-        38..=42 => {
-            let n = f as i32 - 37;
-            (17 - n / 3, 4 + 2 * n)
-        }
-        43..=47 => (19, 2 + [0, 1, 2, 1, 0][f - 43]),
-        8..=12 => {
-            let q = f as i32 - 7;
-            (19 - q / 3, 2 + 2 * q)
-        }
-        13..=16 => (17, 14 + i32::from(f == 14)),
-        _ => (19, 2),
-    };
-    let dx = x as i32 - cx;
-    let dy = y as i32 - cy + 2;
-    let red = hat == 1;
-    let pattern = if red {
-        [
-            ".......www.......",
-            "......wwwww......",
-            ".......www.......",
-            "......hhrrd......",
-            ".....hhrrrrd.....",
-            "....hhrrrrrdd....",
-            "...hhrrrrrrrdd...",
-            "..hhrrrrrrrrrdd..",
-            ".hrrrrrrrrrrrddd.",
-            ".rrrrrrrrrrrrddd.",
-            "wwwwwwwwwwwwwwwww",
-            "wsssssssssssssssw",
-            ".sssssssssssssss.",
-            ".###############.",
-        ]
-    } else {
-        [
-            ".................",
-            ".................",
-            ".....hhhhhhh.....",
-            "....hhrrrrrrd....",
-            "...hhrrrrrrrdd...",
-            "..hhrrrrrrrrrdd..",
-            ".hrwwrrwwrrwwrdd.",
-            ".hrwwrrwwrrwwrdd.",
-            ".hrrrrrrrrrrrrdd.",
-            "hhhhhhhhhhhhhhhhh",
-            "hrhrhrhrhrhrhrhrd",
-            "hrhrhrhrhrhrhrhrd",
-            ".ddddddddddddddd.",
-            ".###############.",
-        ]
-    };
-    match pattern
-        .get(dy as usize)
-        .and_then(|row| row.as_bytes().get((dx + 8) as usize))
-    {
-        Some(b'w') => [255, 249, 222, 255],
-        Some(b's') => [245, 213, 177, 255],
-        Some(b'#') => [60, 29, 42, 255],
-        Some(b'h') => {
-            if red {
-                [255, 105, 96, 255]
-            } else {
-                [118, 219, 221, 255]
-            }
-        }
-        Some(b'r') => {
-            if red {
-                [209, 47, 64, 255]
-            } else {
-                [34, 144, 165, 255]
-            }
-        }
-        Some(b'd') => {
-            if red {
-                [147, 32, 61, 255]
-            } else {
-                [28, 78, 116, 255]
-            }
-        }
-        _ => base,
-    }
 }
 pub(crate) fn window_icon() -> Option<winit::window::Icon> {
     let pixels = (0..SIDE * SIDE)
@@ -130,7 +40,8 @@ pub(crate) fn window_icon() -> Option<winit::window::Icon> {
 }
 pub(crate) struct Fox {
     sheet: TextureHandle,
-    hat: u8,
+    pub closet: Closet,
+    look: Look,
     start: Instant,
     motion: Motion,
     pub step: Vec2,
@@ -141,32 +52,48 @@ pub(crate) struct Fox {
     preview: Option<(Act, Instant)>,
 }
 impl Fox {
-    fn texture(ctx: &Context, hat: u8) -> TextureHandle {
-        let pixels = (0..WIDTH * SIDE * ROWS)
-            .map(|i| {
-                let (x, y) = (i % WIDTH, i / WIDTH);
-                let [r, g, b, a] = dressed(
-                    hat,
-                    atlas_frame(y / SIDE * 5 + x / SIDE),
-                    x % SIDE,
-                    y % SIDE,
-                );
-                Color32::from_rgba_premultiplied(r, g, b, a)
-            })
-            .collect();
-        let image = ColorImage::new([WIDTH, SIDE * ROWS], pixels);
-        ctx.load_texture("Sara • sprites", image, TextureOptions::NEAREST)
+    fn image(closet: &Closet, look: Look) -> ColorImage {
+        let mut pixels = vec![Color32::TRANSPARENT; WIDTH * SIDE * ROWS];
+        for slot in 0..39 {
+            let sprite = closet.render(look, atlas_frame(slot));
+            for (i, [r, g, b, a]) in sprite.into_iter().enumerate() {
+                let x = slot % 5 * SIDE + i % SIDE;
+                let y = slot / 5 * SIDE + i / SIDE;
+                pixels[y * WIDTH + x] = Color32::from_rgba_premultiplied(r, g, b, a);
+            }
+        }
+        ColorImage::new([WIDTH, SIDE * ROWS], pixels)
     }
-    pub fn dress(&mut self, ctx: &Context, hat: u8) {
-        if self.hat != hat {
-            self.sheet = Self::texture(ctx, hat);
-            self.hat = hat;
+    pub fn dress(&mut self, ctx: &Context, look: Look) {
+        if self.look != look {
+            self.look = look;
+            self.sheet
+                .set(Self::image(&self.closet, look), TextureOptions::NEAREST);
+            ctx.request_repaint();
         }
     }
+    pub fn reload(&mut self) -> bool {
+        let Some(next) = Closet::load() else {
+            return false;
+        };
+        self.closet = next;
+        self.sheet.set(
+            Self::image(&self.closet, self.look),
+            TextureOptions::NEAREST,
+        );
+        true
+    }
     pub fn new(ctx: &Context) -> Self {
+        let closet = Closet::load().unwrap_or_else(Closet::built_in);
+        let look = Look::default();
         Self {
-            sheet: Self::texture(ctx, 0),
-            hat: 0,
+            sheet: ctx.load_texture(
+                "Sara • sprites",
+                Self::image(&closet, look),
+                TextureOptions::NEAREST,
+            ),
+            closet,
+            look,
             start: Instant::now(),
             motion: Motion::new(),
             step: Vec2::ZERO,

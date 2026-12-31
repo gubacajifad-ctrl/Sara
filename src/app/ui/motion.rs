@@ -36,7 +36,8 @@ pub struct Preferences {
     pub next_walk_ms: i64,
     pub edges: bool,
     pub sleep_seconds: u64,
-    pub hat: u8,
+    #[serde(flatten)]
+    pub look: super::outfit::Look,
     pub corner: u8,
     pub disabled: BTreeSet<Act>,
 }
@@ -48,7 +49,7 @@ impl Default for Preferences {
             next_walk_ms: 0,
             edges: true,
             sleep_seconds: 60,
-            hat: 0,
+            look: Default::default(),
             corner: 0,
             disabled: BTreeSet::new(),
         }

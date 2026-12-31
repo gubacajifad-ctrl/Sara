@@ -16,7 +16,7 @@ fn atlas_frame(slot: usize) -> usize {
 fn atlas_slot(frame: usize) -> usize {
     match frame {
         8..=16 => frame - 7,
-        20..=48 => frame - 10,
+        20..=49 => frame - 10,
         _ => 0,
     }
 }
@@ -24,6 +24,32 @@ const BASE: &[u8; 68 + WIDTH * SIDE * 4] = include_bytes!("../../../assets/fox.i
 const EXTRA: &[u8; 29 * SIDE * SIDE] = include_bytes!("../../../assets/expressions.idx");
 
 pub(super) fn pixel(frame: usize, x: usize, y: usize) -> [u8; 4] {
+    // The airborne pose shares the head and tail palette with the seated pose.
+    // Independent paws tuck outwards, leaving a gap underneath the body.
+    if frame == 49 {
+        const PAWS: [&[u8; 27]; 11] = [
+            b"...16666166666666666165551.",
+            b"..166661266666666666215551.",
+            b"..166612226666666662221551.",
+            b"...16123221666666612232151.",
+            b"....1122221444444412222111.",
+            b".....1111144444444411111...",
+            b".......12211111111221......",
+            b"......12221......12221.....",
+            b"......12321......12321.....",
+            b".......111........111......",
+            b"...........................",
+        ];
+        if (37..48).contains(&y) && (6..33).contains(&x) {
+            let c = PAWS[y - 37][x - 6];
+            if c == b'.' {
+                return [0; 4];
+            }
+            let i = (c - b'0') as usize * 4;
+            return BASE[i..i + 4].try_into().unwrap();
+        }
+        return pixel(24, x, y);
+    }
     let index = match frame {
         0..20 => BASE[68 + (frame / 5 * SIDE + y) * WIDTH + frame % 5 * SIDE + x],
         20..49 => EXTRA[((frame - 20) * SIDE + y) * SIDE + x],
@@ -54,7 +80,7 @@ pub(crate) struct Fox {
 impl Fox {
     fn image(closet: &Closet, look: Look) -> ColorImage {
         let mut pixels = vec![Color32::TRANSPARENT; WIDTH * SIDE * ROWS];
-        for slot in 0..39 {
+        for slot in 0..40 {
             let sprite = closet.render(look, atlas_frame(slot));
             for (i, [r, g, b, a]) in sprite.into_iter().enumerate() {
                 let x = slot % 5 * SIDE + i % SIDE;

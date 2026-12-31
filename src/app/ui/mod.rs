@@ -8,7 +8,7 @@ pub(crate) mod motion;
 mod outfit;
 mod picker;
 pub(super) mod planner;
-pub(super) mod play;
+pub(crate) mod play;
 mod settings;
 mod talk;
 mod transcript;
@@ -187,6 +187,15 @@ impl Pet {
                         Sense::click_and_drag(),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand);
+                if r.clicked()
+                    && ctx.input(|i| i.modifiers.shift)
+                    && self.alert.is_none()
+                    && self.data.animation.enabled(Act::Jump)
+                {
+                    self.jump();
+                    ctx.request_repaint();
+                    return;
+                }
                 if r.middle_clicked() && self.alert.is_none() {
                     self.start_play();
                     ctx.request_repaint();
@@ -207,6 +216,9 @@ impl Pet {
                         .is_some_and(|(at, act)| now <= at && act.is_some() == right)
                     {
                         if right {
+                            if ctx.input(|i| i.modifiers.shift) && self.alert.is_none() {
+                                self.start_play();
+                            }
                             self.wardrobe = true;
                             ctx.request_repaint();
                         } else {

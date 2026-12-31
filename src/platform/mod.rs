@@ -1,5 +1,6 @@
 mod branch;
 mod surface;
+mod toys;
 mod travel;
 use crate::app::{MINI, Pet, data::Data};
 use anyhow::Result;
@@ -140,6 +141,7 @@ impl ApplicationHandler<()> for Desktop {
     fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(w) = &self.window else { return };
         if id != w.id() {
+            self.branch.toys.event(id, &event, &mut self.app, w);
             return;
         }
         match event {

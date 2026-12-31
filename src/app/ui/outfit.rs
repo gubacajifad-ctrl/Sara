@@ -16,7 +16,7 @@ pub const COLORS: [[u32; 3]; 10] = [
     [0xffb2cb, 0xf45d97, 0xa52765],
     [0xffffff, 0xffefc1, 0xd59873],
 ];
-const SHIRTS: [&str; 7] = [
+const SHIRTS: [&str; 13] = [
     "Sem roupa",
     "Suéter",
     "Marinheiro",
@@ -24,6 +24,12 @@ const SHIRTS: [&str; 7] = [
     "Jardineira",
     "Cardigã",
     "Estrela",
+    "Dólmã",
+    "Colete pirata",
+    "Equalizador",
+    "Moletom XL",
+    "Manto arcano",
+    "Armadura de lata",
 ];
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -49,7 +55,7 @@ impl Look {
         } = id;
     }
 }
-pub const SETS: [(&str, Look); 5] = [
+pub const SETS: [(&str, Look); 11] = [
     (
         "Clássica",
         Look {
@@ -103,6 +109,72 @@ pub const SETS: [(&str, Look); 5] = [
             neck: 1,
             tail: 2,
             tones: [5, 3, 5, 3, 3],
+        },
+    ),
+    (
+        "Chef",
+        Look {
+            hat: 11,
+            face: 0,
+            shirt: 7,
+            neck: 7,
+            tail: 6,
+            tones: [0; 5],
+        },
+    ),
+    (
+        "Corsária",
+        Look {
+            hat: 12,
+            face: 7,
+            shirt: 8,
+            neck: 8,
+            tail: 7,
+            tones: [0; 5],
+        },
+    ),
+    (
+        "DJ",
+        Look {
+            hat: 13,
+            face: 8,
+            shirt: 9,
+            neck: 0,
+            tail: 8,
+            tones: [0; 5],
+        },
+    ),
+    (
+        "Rapper",
+        Look {
+            hat: 14,
+            face: 9,
+            shirt: 10,
+            neck: 9,
+            tail: 9,
+            tones: [0; 5],
+        },
+    ),
+    (
+        "Mago de RPG",
+        Look {
+            hat: 15,
+            face: 10,
+            shirt: 11,
+            neck: 10,
+            tail: 10,
+            tones: [0; 5],
+        },
+    ),
+    (
+        "Robô Retrô",
+        Look {
+            hat: 16,
+            face: 11,
+            shirt: 12,
+            neck: 11,
+            tail: 11,
+            tones: [0; 5],
         },
     ),
 ];
@@ -259,7 +331,7 @@ impl Closet {
         };
         let anchors = [(x, y - 23), (x, y - 3), (0, 0), neck, (tx, ty)];
         let slots = look.slots();
-        if let Some(&tone) = [0, 1, 4, 7, 4, 5, 6]
+        if let Some(&tone) = [0, 1, 4, 7, 4, 5, 6, 9, 6, 5, 1, 4, 2]
             .get(look.shirt as usize)
             .filter(|&&t| t > 0)
         {
@@ -361,6 +433,66 @@ impl Closet {
                                 c = b'y'
                             }
                         }
+                        7 => {
+                            if u.abs() == 3 && matches!(v, 2 | 5 | 8) {
+                                c = b'#'
+                            } else if u == 1 {
+                                c = b'd'
+                            }
+                        }
+                        8 => {
+                            if (6..=7).contains(&v) {
+                                c = if u.abs() <= 1 { b'y' } else { b'r' }
+                            } else if u.abs() < 3 {
+                                c = b'w'
+                            } else if u.abs() == 3 || (u.abs() == 5 && v == 3) {
+                                c = b'y'
+                            }
+                        }
+                        9 => {
+                            if v >= 1 && v <= 7 && u.abs() <= 6 {
+                                c = if u % 2 == 0
+                                    && v >= [4, 2, 5, 1, 4, 3, 5][((u + 6) / 2) as usize]
+                                {
+                                    if v < 4 { b'y' } else { b'h' }
+                                } else {
+                                    b'#'
+                                };
+                            }
+                        }
+                        10 => {
+                            if u.abs() == 4 && (0..=4).contains(&v) {
+                                c = b'w'
+                            } else if (6..=8).contains(&v) && u.abs() <= 5 {
+                                c = if v == 6 { b'd' } else { b'm' }
+                            } else if u.abs() >= 7 && v == 6 {
+                                c = b'w'
+                            }
+                        }
+                        11 => {
+                            if (u.abs() - v / 2).abs() == 1 || v == 8 {
+                                c = b'y'
+                            } else if u.abs() <= v / 2 {
+                                c = b'd'
+                            } else if v == 4 && u.abs() == 6 {
+                                c = b'w'
+                            }
+                        }
+                        12 => {
+                            if u.abs() <= 5 && (2..=7).contains(&v) {
+                                c = if v == 2 || v == 7 || u.abs() == 5 {
+                                    b'd'
+                                } else if u == -3 {
+                                    b'r'
+                                } else if u == 0 || u == 3 {
+                                    b'y'
+                                } else {
+                                    b'#'
+                                };
+                            } else if u.abs() == 7 {
+                                c = b'h'
+                            }
+                        }
                         _ => {}
                     }
                     if !side && !curled && (j == 39 || u.abs() == 9) {
@@ -453,7 +585,7 @@ mod tests {
     fn all_layers_follow_all_poses() {
         let closet = Closet::built_in();
         let base = Look::default();
-        for frame in [0].into_iter().chain(8..=16).chain(20..=48) {
+        for frame in [0].into_iter().chain(8..=16).chain(20..=49) {
             let original = closet.render(base, frame);
             for (i, p) in original.iter().enumerate() {
                 assert_eq!(*p, pixel(frame, i % 48, i / 48));

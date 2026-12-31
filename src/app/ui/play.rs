@@ -1,363 +1,486 @@
 use super::*;
-
 #[derive(Clone, Copy, PartialEq)]
-enum Toy {
+pub(crate) enum Toy {
     Ball,
     Feather,
     Bubbles,
     Treat,
+    Butterfly,
 }
 use Toy::*;
-
-const FLOOR: f32 = 90.;
+impl Toy {
+    pub fn pixels(self) -> [&'static str; 8] {
+        match self {
+            Butterfly => [
+                "p......p", "pw.yy.wp", "ppyyyypp", ".bbyybb.", ".ppyyp..", "pwbyybwp", ".bb..bb.",
+                "........",
+            ],
+            Ball => [
+                "..rrrr..", ".rwwrrr.", "rwwrrrrr", "rrrwwwww", "wwwbbbbb", "bbbbbbbb", ".bbbbbb.",
+                "..bbbb..",
+            ],
+            Feather => [
+                ".....ppp", "....ppwp", "...ppwp.", "..ppwpp.", ".pbwb...", "..wb....", ".w......",
+                "w.......",
+            ],
+            Bubbles => [
+                "..bbbb..", ".bwtttb.", "bwtttttb", "bttttttb", "bttttttp", "bttttttp", ".btttpp.",
+                "..bppp..",
+            ],
+            Treat => [
+                "...gg.g.", "..gggg..", ".rrrrrr.", "rrwrrrrr", "rrrrryrr", ".ryrryr.", "..rrrr..",
+                "...rr...",
+            ],
+        }
+    }
+    pub fn color(c: u8) -> Color32 {
+        match c {
+            b'w' => Color32::WHITE,
+            b'r' => Color32::from_rgb(255, 73, 99),
+            b'b' => Color32::from_rgb(77, 193, 250),
+            b'p' => Color32::from_rgb(208, 138, 255),
+            b'g' => Color32::LIGHT_GREEN,
+            b'y' => Color32::GOLD,
+            b't' => Color32::from_rgba_unmultiplied(100, 190, 255, 90),
+            _ => Color32::TRANSPARENT,
+        }
+    }
+}
+#[derive(Default)]
 pub(crate) struct Room {
-    toy: Toy,
-    last: f64,
+    pub jump: Option<Instant>,
+    pub lift: f32,
+    pub game: Option<Game>,
+}
+pub(crate) struct Game {
+    pub toy: Toy,
+    pub fox: Vec2,
+    pub items: [Vec2; 4],
+    pub dragging: bool,
+    pub paused: bool,
+    flight: Option<(Vec2, Vec2, f32)>,
+    size: Vec2,
+    v: Vec2,
+    held: bool,
     time: f32,
-    x: f32,
+    glow: f32,
     right: bool,
     running: bool,
-    target: Option<Vec2>,
-    velocity: Vec2,
-    last_feather: Option<Vec2>,
-    bubbles: [Vec2; 4],
     hits: u32,
     player: u32,
-    burst: Vec2,
-    glow: f32,
-    jump: f32,
 }
-impl Room {
-    fn new(toy: Toy) -> Self {
+fn limit(v: Vec2, max: f32) -> Vec2 {
+    v.normalized() * v.length().min(max)
+}
+impl Game {
+    pub fn new(toy: Toy) -> Self {
         Self {
             toy,
-            last: 0.,
+            fox: Vec2::ZERO,
+            items: [Vec2::ZERO; 4],
+            dragging: false,
+            paused: false,
+            flight: None,
+            size: Vec2::ZERO,
+            v: Vec2::ZERO,
+            held: false,
             time: 0.,
-            x: 285.,
+            glow: 0.,
             right: false,
             running: false,
-            target: None,
-            velocity: Vec2::ZERO,
-            last_feather: None,
-            bubbles: [
-                vec2(49., 26.),
-                vec2(142., 61.),
-                vec2(230., 42.),
-                vec2(352., 80.),
-            ],
             hits: 0,
             player: 0,
-            burst: Vec2::ZERO,
-            glow: 0.,
-            jump: 0.,
         }
     }
-    fn pop(&mut self, i: usize) {
-        self.burst = self.bubbles[i];
-        self.glow = 0.44;
-        self.bubbles[i] = vec2(48. + i as f32 * 97., 114.);
+    pub fn layout(&mut self, size: Vec2, start: Vec2) {
+        if self.size == size {
+            return;
+        }
+        self.size = size;
+        self.fox = start.clamp(vec2(74., 83.), size - vec2(74., 83.));
+        for (i, p) in self.items.iter_mut().enumerate() {
+            *p = vec2(
+                size.x * (0.14 + i as f32 * 0.24),
+                size.y * (0.32 + i as f32 * 0.17),
+            );
+        }
+        if self.toy == Butterfly {
+            self.items[0] = self.fox;
+            self.flutter();
+        } else if self.toy != Bubbles {
+            self.launch();
+        }
     }
-    fn interact(&mut self, p: Vec2) {
-        let x = p.x.clamp(15., 385.);
+    fn flutter(&mut self) {
+        let start = self.items[0];
+        let x = if start.x > self.size.x * 0.5 {
+            0.22
+        } else {
+            0.78
+        };
+        let y = if start.y > self.size.y * 0.5 {
+            0.35
+        } else {
+            0.65
+        };
+        let end = vec2(self.size.x * x, self.size.y * y);
+        self.flight = Some((start, end, self.time));
+        self.held = false;
+        self.glow = 0.;
+    }
+    pub fn folded(&self) -> bool {
+        self.flight.is_some() && (self.time * 10.) as u32 % 2 == 1
+    }
+    pub fn launch(&mut self) {
+        self.held = false;
+        self.dragging = false;
+        let dir = if self.fox.x > self.size.x / 2. {
+            -1.
+        } else {
+            1.
+        };
+        self.items[0] = vec2(
+            (self.fox.x + dir * 85.).clamp(20., self.size.x - 20.),
+            (self.fox.y - 48.).max(20.),
+        );
+        self.v = vec2(if self.toy == Ball { dir * 440. } else { 0. }, -130.);
+    }
+    pub fn press(&mut self, i: usize) {
         match self.toy {
-            Ball => {
-                self.target = Some(vec2(x, p.y.clamp(15., 78.)));
-                self.velocity = vec2(if x < 200. { 128. } else { -128. }, -170.);
-            }
-            Treat => self.target = Some(vec2(x, 80.)),
-            Feather => {
-                let tip = vec2(x, p.y.clamp(20., 78.));
-                if self.last_feather.is_none_or(|v| (v - tip).length() > 9.) {
-                    self.target = Some(tip);
-                    self.last_feather = Some(tip);
-                }
-            }
+            Butterfly => self.flutter(),
             Bubbles => {
-                if let Some(i) = self.bubbles.iter().position(|b| (*b - p).length() <= 15.) {
-                    self.pop(i);
-                    self.player += 1;
-                }
+                self.player += 1;
+                self.recycle(i);
             }
+            Ball | Treat => {
+                self.held = false;
+                self.dragging = true;
+                self.v = Vec2::ZERO;
+            }
+            Feather => {}
         }
     }
-    fn advance(&mut self, dt: f32) {
+    fn recycle(&mut self, i: usize) {
+        self.items[i].y = self.size.y - 21.;
+        self.items[i].x = 24. + (self.items[i].x + self.size.x * 0.39) % (self.size.x - 48.);
+    }
+    pub fn tick(&mut self, dt: f32, cursor: Vec2, down: bool) {
         self.time += dt;
         self.glow = (self.glow - dt).max(0.);
-        self.jump = (self.jump - dt).max(0.);
-        self.running = false;
-        let mut bubble = None;
-        if self.toy == Bubbles {
-            for (i, b) in self.bubbles.iter_mut().enumerate() {
-                b.x = 48. + i as f32 * 97. + (self.time * 1.8 + i as f32).sin() * 19.;
-                b.y -= dt * (21. + i as f32 * 4.);
-                if b.y < -12. {
-                    b.y = 115.;
+        let end = self.size - Vec2::splat(20.);
+        let at = cursor.clamp(Vec2::splat(20.), end);
+        let mut index = 0;
+        match self.toy {
+            Butterfly => {
+                if let Some((from, to, start)) = self.flight {
+                    let t = ((self.time - start) / 2.6).min(1.);
+                    let phase = std::f32::consts::PI * t;
+                    let arc = vec2(
+                        (phase * 4.).sin() * 48.,
+                        (phase * 5.).sin() * self.size.y.min(800.) * 0.15,
+                    );
+                    self.items[0] =
+                        (from + (to - from) * (t * t * (3. - 2. * t)) + arc * phase.sin())
+                            .clamp(Vec2::splat(20.), end);
+                    if t >= 1. {
+                        self.flight = None;
+                    }
                 }
             }
-            bubble = self
-                .bubbles
-                .iter()
-                .enumerate()
-                .filter(|(_, b)| (12. ..=85.).contains(&b.y))
-                .min_by_key(|(_, b)| (b.x - self.x).abs() as i32)
-                .map(|(i, _)| i);
-            self.target = bubble.map(|i| self.bubbles[i]);
-            if self.glow > 0. {
-                return;
+
+            Bubbles => {
+                for (i, p) in self.items.iter_mut().enumerate() {
+                    p.y -= dt * (62. + i as f32 * 16.);
+                    p.x = (p.x + dt * 39. * (self.time + i as f32).sin()).clamp(20., end.x);
+                    if p.y < 20. {
+                        p.y = end.y;
+                    }
+                }
+                index = (0..4)
+                    .min_by_key(|&i| (self.items[i] - self.fox).length_sq() as i32)
+                    .unwrap();
+            }
+            Feather => {
+                if (self.items[0] - at).length() > 1. {
+                    self.held = false;
+                }
+                self.items[0] = at;
+            }
+            Ball | Treat => {
+                let p = &mut self.items[0];
+                if self.dragging {
+                    if dt > 0. {
+                        self.v = limit(self.v * 0.55 + (at - *p) * (0.45 / dt), 1600.);
+                    }
+                    *p = at;
+                    if !down {
+                        self.dragging = false;
+                        if self.toy == Treat {
+                            self.v = Vec2::ZERO;
+                        }
+                    }
+                } else if !self.held {
+                    self.v.x *= (-dt * 0.54).exp();
+                    self.v.y += dt * 1500.;
+                    *p += self.v * dt;
+                    if p.x < 20. || p.x > end.x {
+                        self.v.x *= -0.48;
+                    }
+                    if p.y < 20. {
+                        self.v.y = self.v.y.abs();
+                    }
+                    if p.y >= end.y {
+                        self.v.y = if self.toy == Ball && self.v.y > 140. {
+                            -self.v.y * 0.52
+                        } else {
+                            0.
+                        };
+                        // Lose speed on impact, then apply time-based friction while rolling.
+                        self.v.x *= if self.v.y < 0. {
+                            0.68
+                        } else {
+                            (-dt * 8.).exp()
+                        };
+                    }
+                    *p = p.clamp(Vec2::splat(20.), end);
+                }
             }
         }
-        let Some(p) = &mut self.target else { return };
-        if self.toy == Ball {
-            self.velocity.y += 740. * dt;
-            *p += self.velocity * dt;
-            if p.y < 11. {
-                p.y = 11.;
-                self.velocity.y = self.velocity.y.abs();
-            }
-            if p.y >= 80. {
-                p.y = 80.;
-                self.velocity.y = if self.velocity.y > 65. {
-                    -self.velocity.y * 0.54
-                } else {
-                    0.
-                };
-                self.velocity.x *= 0.72;
-            }
-        }
-        let dx = p.x - self.x;
-        if dx.abs() > 8. {
-            self.right = dx > 0.;
-        }
-        let speed = if self.toy == Bubbles { 64. } else { 186. };
-        if dx.abs() > 19. {
-            self.x = (self.x + dx.signum() * (speed * dt).min(dx.abs() - 18.)).clamp(36., 364.);
-            self.running = true;
-        }
-        if (p.x - self.x).abs() > 23. {
+        let target = self.items[index];
+        let delta = target.clamp(vec2(74., 83.), self.size - vec2(74., 83.)) - self.fox;
+        self.running = false;
+        if self.paused || self.dragging || self.held || self.glow > 0. {
             return;
         }
-        if p.y < 43. && self.jump == 0. {
-            self.jump = 0.42;
-        }
-        if p.y < 43. && self.jump > 0.27 || self.toy == Ball && p.y < 66. {
-            return;
-        }
-        self.hits += 1;
-        self.burst = *p;
-        self.glow = 0.65;
-        if let Some(i) = bubble {
-            self.pop(i);
-        }
-        self.target = None;
-    }
-    fn active(&self) -> bool {
-        self.toy == Bubbles || self.target.is_some() || self.glow > 0. || self.jump > 0.
-    }
-}
-fn rgb(c: u32) -> Color32 {
-    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
-}
-fn scene(p: &Painter, r: Rect) {
-    p.rect_filled(r, 8, rgb(0x212442));
-    for i in 0..26 {
-        let at = r.min + vec2((i * 83 % 398) as f32, (i * i * 7 % 51 + 4) as f32);
-        p.rect_filled(Rect::from_min_size(at, Vec2::splat(2.)), 0, rgb(0x969acb));
-    }
-    p.circle_filled(r.min + vec2(367., 20.), 12., rgb(0xffe7aa));
-    p.circle_filled(r.min + vec2(362., 16.), 11., rgb(0x212442));
-    for i in 0..51 {
-        let x = i as f32 * 8.;
-        let y = 54. + ((x / 39.).sin() * 5.).round() * 3.;
-        for (top, c) in [
-            (y, 0x383962),
-            (69. + ((x / 22.).sin() * 3.).round() * 3., 0x26505a),
-            (87., 0x64bc92),
-            (90., 0x29564a),
-        ] {
-            p.rect_filled(
-                Rect::from_min_size(r.min + vec2(x, top), vec2(8., 100. - top)),
-                0,
-                rgb(c),
-            );
-        }
-        if i % 6 == 1 {
-            p.rect_filled(
-                Rect::from_min_size(r.min + vec2(x, 84.), vec2(4., 3.)),
-                0,
-                PEACH,
-            );
-        }
-    }
-}
-fn sprite(p: &Painter, at: Pos2, rows: &[&str]) {
-    for (y, row) in rows.iter().enumerate() {
-        for (x, c) in row.bytes().enumerate() {
-            let color = match c {
-                b'w' => 0xfff4dc,
-                b'r' => 0xff5365,
-                b'g' => 0x79de89,
-                b'b' => 0x65d9ff,
-                b'p' => 0xc190ff,
-                b'y' => 0xffcb54,
-                _ => continue,
+        if self.flight.is_some()
+            || delta.length() > 32.
+            || (matches!(self.toy, Ball | Treat)
+                && (self.v.length() > 220. || target.y < end.y - 35.))
+        {
+            let speed = if self.toy == Butterfly {
+                370.
+            } else if self.toy == Bubbles {
+                220.
+            } else {
+                540.
             };
-            p.rect_filled(
-                Rect::from_min_size(
-                    at + vec2(x as f32 - 4., y as f32 - 4.) * 2.,
-                    Vec2::splat(2.),
-                ),
-                0,
-                rgb(color),
-            );
+            self.fox += limit(delta, speed * dt);
+            self.running = true;
+            if delta.x.abs() > 4. {
+                self.right = delta.x > 0.;
+            }
+        } else {
+            self.glow = 0.65;
+            self.hits += 1;
+            match self.toy {
+                Bubbles => self.recycle(index),
+                Butterfly => {
+                    self.held = true;
+                    let side = if self.fox.x > self.size.x * 0.5 {
+                        -1.
+                    } else {
+                        1.
+                    };
+                    self.items[0] = self.fox + vec2(side * 51., -29.);
+                }
+                Feather | Ball | Treat => self.held = true,
+            }
         }
+    }
+    pub fn visible(&self) -> bool {
+        self.toy != Treat || !self.held
+    }
+    pub fn active(&self) -> bool {
+        self.toy == Feather || !self.held || self.glow > 0.
     }
 }
 impl Pet {
+    pub(super) fn jump(&mut self) {
+        self.start_play();
+        self.playroom.as_mut().unwrap().jump = Some(Instant::now());
+    }
     pub(super) fn start_play(&mut self) {
         self.wardrobe = true;
         self.pending_click = None;
         self.fox.reset();
-        self.playroom = Some(Room::new(Ball));
+        self.playroom = Some(Room::default());
     }
     pub(super) fn play(&mut self, root: &mut Ui) {
         let ctx = root.ctx().clone();
-        let room = self.playroom.as_mut().unwrap();
         let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
-        CentralPanel::default()
-            .frame(Frame::NONE.fill(SIDE).corner_radius(15).inner_margin(7))
-            .show_inside(root, |ui| {
-                compact(ui);
-                ui.spacing_mut().item_spacing = vec2(5., 4.);
-                ui.horizontal(|ui| {
-                    for (toy, label) in [
-                        (Ball, "Bolinha"),
-                        (Feather, "Pena"),
-                        (Bubbles, "Bolhas"),
-                        (Treat, "Petisco"),
-                    ] {
-                        if ui.selectable_label(room.toy == toy, label).clicked() && room.toy != toy
-                        {
-                            *room = Room::new(toy);
-                        }
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        close |= ui.button(" × ").on_hover_text("Fechar (Esc)").clicked();
-                    });
+        let room = self.playroom.as_mut().unwrap();
+        let mut back = false;
+        let mut jump = false;
+        if let Some(start) = room.jump {
+            let ms = start.elapsed().as_millis() as u64;
+            let pose = Act::Jump.pose(ms);
+            room.lift = -pose.offset.y * 4.;
+            CentralPanel::default()
+                .frame(Frame::NONE)
+                .show_inside(root, |ui| {
+                    self.fox
+                        .paint(ui, pos2(ui.max_rect().right() - 74., 83.), 136., pose);
                 });
-                let (r, res) = ui.allocate_exact_size(vec2(400., 98.), Sense::click());
-                let p = ui.painter_at(r);
-                scene(&p, r);
-                let now = ctx.input(|i| i.time);
-                let dt = (now - room.last).clamp(0., 0.066) as f32;
-                room.last = now;
-                if (res.clicked() || room.toy == Feather && res.hovered())
-                    && let Some(at) = res.hover_pos()
-                {
-                    room.interact(at - r.min);
-                }
-                for _ in 0..4 {
-                    room.advance(dt / 4.);
-                }
-                let hop = 18. * (room.jump * std::f32::consts::PI / 0.42).sin();
-                let frame = if room.jump > 0. {
-                    32
-                } else if room.glow > 0. && room.toy != Bubbles {
-                    43 + ((0.65 - room.glow) * 7.) as usize
-                } else if room.running {
-                    29 + (room.time * 12.) as usize % 8
-                } else {
-                    24
-                };
-                let mut pose = motion::Pose::still(frame, 30);
-                pose.flip = room.right;
-                self.fox
-                    .paint(ui, r.min + vec2(room.x, FLOOR - 32. - hop), 72., pose);
-                match room.toy {
-                    Bubbles => {
-                        for b in room.bubbles {
-                            let at = r.min + b;
-                            p.circle_filled(
-                                at,
-                                11.,
-                                Color32::from_rgba_unmultiplied(130, 194, 255, 65),
-                            );
-                            p.circle_stroke(at, 11., Stroke::new(1.5_f32, rgb(0x8ae5ff)));
-                            p.circle_filled(at - vec2(4., 4.), 2.5, Color32::WHITE);
-                            p.circle_filled(at + vec2(4., 7.), 2., PEACH);
-                        }
+            close |= ms >= Act::Jump.length();
+            ctx.request_repaint_after(Duration::from_millis(25));
+        } else if let Some(game) = room.game.as_mut() {
+            CentralPanel::default()
+                .frame(Frame::NONE)
+                .show_inside(root, |ui| {
+                    let c = pos2(ui.max_rect().right() - 74., 83.);
+                    let frame = if game.glow > 0. {
+                        43 + ((0.65 - game.glow) * 7.) as usize
+                    } else if game.running {
+                        29 + (game.time * 12.) as usize % 8
+                    } else {
+                        24
+                    };
+                    let mut pose = motion::Pose::still(frame, 30);
+                    pose.flip = game.right;
+                    self.fox.paint(ui, c, 132., pose);
+                    let r = ui.interact(
+                        Rect::from_center_size(c + vec2(0., 13.), vec2(126., 134.)),
+                        Id::new("playfox"),
+                        Sense::click(),
+                    );
+                    let bar = Rect::from_center_size(c - vec2(0., 69.), vec2(146., 27.));
+                    game.paused = ui.rect_contains_pointer(bar.expand(10.));
+                    ui.painter().rect_filled(bar, 12, SIDE);
+                    let label = match game.toy {
+                        Bubbles => format!("{} × {}", game.player, game.hits),
+                        Butterfly => "Borboleta".into(),
+                        Ball => "Bolinha".into(),
+                        Feather => "Pena".into(),
+                        Treat => "Petisco".into(),
+                    };
+                    let menu = ui
+                        .put(
+                            Rect::from_min_size(bar.min, vec2(84., 27.)),
+                            Button::new(RichText::new(label).color(PEACH)).frame(false),
+                        )
+                        .on_hover_text("Trocar brinquedo")
+                        .clicked();
+                    close |= ui
+                        .put(
+                            Rect::from_min_size(bar.min + vec2(84., 0.), vec2(62., 27.)),
+                            Button::new("Parar").corner_radius(12),
+                        )
+                        .clicked()
+                        || r.middle_clicked();
+                    if r.clicked() && game.toy == Butterfly {
+                        game.flutter();
                     }
-                    Ball => {
-                        sprite(
-                            &p,
-                            r.min + room.target.unwrap_or(vec2(94., 80.)),
-                            &[
-                                "..rrrr..", ".rwwrrr.", "rwwrrrrr", "rrrwwwww", "wwwbbbbb",
-                                "bbbbbbbb", ".bbbbbb.", "..bbbb..",
-                            ],
-                        );
+                    if r.clicked() && matches!(game.toy, Ball | Treat) {
+                        game.launch();
                     }
-                    Feather => sprite(
-                        &p,
-                        r.min + room.last_feather.unwrap_or(vec2(95., 50.)),
-                        &[
-                            ".....ppp", "....ppwp", "...ppwp.", "..ppwpp.", ".pbwb...", "..wb....",
-                            ".w......", "w.......",
-                        ],
-                    ),
-                    Treat => {
-                        if let Some(v) = room.target {
-                            sprite(
-                                &p,
-                                r.min + v,
-                                &[
-                                    "...gg.g.", "..gggg..", ".rrrrrr.", "rrwrrrrr", "rrrrryrr",
-                                    ".ryrryr.", "..rrrr..", "...rr...",
-                                ],
-                            );
-                        }
+                    if game.active() {
+                        ctx.request_repaint_after(Duration::from_millis(25));
                     }
-                }
-                if room.glow > 0. {
-                    for i in 0..8 {
-                        let at = r.min
-                            + room.burst
-                            + Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4)
-                                * (34. - room.glow * 40.);
-                        p.rect_filled(
-                            Rect::from_center_size(at, Vec2::splat(room.glow * 7.)),
-                            0,
-                            rgb(0xffdf79),
-                        );
+                    if menu
+                        || r.double_clicked_by(PointerButton::Secondary)
+                            && ctx.input(|i| i.modifiers.shift)
+                    {
+                        back = true;
+                        ctx.request_repaint();
                     }
-                }
-                ui.horizontal(|ui| {
-                    ui.label(match room.toy {
-                        Ball => "Clique para jogar a bolinha",
-                        Feather => "Mova o mouse para guiar a pena",
-                        Bubbles => "Clique nas bolhas antes da Fox",
-                        Treat => "Clique para oferecer um morango",
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.colored_label(
-                            PEACH,
-                            if room.toy == Bubbles {
-                                format!("Fox {}", room.hits)
-                            } else {
-                                format!("× {}", room.hits)
-                            },
-                        );
-                        if room.toy == Bubbles {
-                            ui.label(format!("Você {}  ·", room.player));
-                        }
-                    });
                 });
-            });
+        } else {
+            CentralPanel::default()
+                .frame(Frame::NONE.fill(SIDE).inner_margin(10).corner_radius(15))
+                .show_inside(root, |ui| {
+                    compact(ui);
+                    ui.horizontal(|ui| {
+                        ui.strong("Brinquedos da Fox");
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            close |= ui.button(" × ").clicked();
+                            jump = ui
+                                .add_enabled(
+                                    self.data.animation.enabled(Act::Jump),
+                                    Button::new("Pular ↑"),
+                                )
+                                .on_hover_text("Shift + clique esquerdo na Fox")
+                                .clicked();
+                        });
+                    });
+                    let mut tip = "Escolha um brinquedo para soltar na área de trabalho";
+                    ui.horizontal(|ui| {
+                        for (toy, name, hint) in [
+                            (
+                                Ball,
+                                "Bolinha",
+                                "Arraste e solte a bola para lançar. Clique na Fox para repetir.",
+                            ),
+                            (
+                                Feather,
+                                "Pena",
+                                "Mova o mouse e a Fox vai perseguir a pena.",
+                            ),
+                            (
+                                Bubbles,
+                                "Bolhas",
+                                "Estoure as bolhas. O placar mostra seus pontos e os da Fox.",
+                            ),
+                            (
+                                Treat,
+                                "Petisco",
+                                "Solte um morango. Clique na Fox para oferecer outro.",
+                            ),
+                            (
+                                Butterfly,
+                                "Borboleta",
+                                "Clique na borboleta ou na Fox para fazê-la voar de novo.",
+                            ),
+                        ] {
+                            let (rect, res) =
+                                ui.allocate_exact_size(vec2(74., 78.), Sense::click());
+                            ui.painter().rect_filled(
+                                rect,
+                                10,
+                                if res.hovered() { SEL } else { CARD },
+                            );
+                            for (y, row) in toy.pixels().iter().enumerate() {
+                                for (x, c) in row.bytes().enumerate() {
+                                    ui.painter().rect_filled(
+                                        Rect::from_min_size(
+                                            rect.center()
+                                                + vec2(x as f32 * 4. - 16., y as f32 * 4. - 26.),
+                                            Vec2::splat(4.),
+                                        ),
+                                        0,
+                                        Toy::color(c),
+                                    );
+                                }
+                            }
+                            ui.painter().text(
+                                rect.center() + vec2(0., 22.),
+                                Align2::CENTER_CENTER,
+                                name,
+                                FontId::proportional(14.),
+                                PEACH,
+                            );
+                            if res.hovered() {
+                                tip = hint;
+                            }
+                            if res.clicked() {
+                                room.game = Some(Game::new(toy));
+                                ctx.request_repaint();
+                            }
+                        }
+                    });
+                    ui.label(RichText::new(tip).size(13.));
+                });
+        }
+        if back {
+            room.game = None;
+        }
+        if jump {
+            self.jump();
+            ctx.request_repaint();
+        }
         if close {
             self.playroom = None;
             self.wardrobe = false;
             ctx.request_repaint();
-        } else if room.active() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
     }
 }
@@ -365,74 +488,115 @@ impl Pet {
 mod tests {
     use super::*;
     #[test]
-    fn catches_once_and_rests() {
-        for t in [Ball, Feather, Treat] {
-            for x in [0., 200., 400.] {
-                let mut room = Room::new(t);
-                let point = vec2(x, 5.);
-                room.interact(point);
-                for _ in 0..600 {
-                    if t == Feather {
-                        room.interact(point);
-                    }
-                    room.advance(0.01);
-                }
-                assert_eq!(room.hits, 1);
-                assert!(!room.active());
-                assert!((36. ..=364.).contains(&room.x));
+    fn across_screen() {
+        for toy in [Ball, Treat, Feather, Bubbles] {
+            let mut g = Game::new(toy);
+            let size = vec2(1920., 1040.);
+            g.layout(size, vec2(1800., 150.));
+            if toy == Bubbles {
+                g.press(2);
+                assert_eq!(g.player, 1);
+            }
+            if toy == Ball {
+                g.press(0);
+                g.tick(0.03, vec2(1100., 250.), true);
+                g.tick(0.03, vec2(950., 220.), false);
+                assert!(g.v.x < 0.);
+            }
+            for _ in 0..400 {
+                g.tick(0.025, vec2(20., 1000.), false);
+                assert!((74. ..=1846.).contains(&g.fox.x) && (83. ..=957.).contains(&g.fox.y));
+            }
+            assert!(g.hits > 0);
+            if toy != Bubbles {
+                assert_eq!(g.hits, 1);
+                assert!(g.held);
+            }
+            if toy == Ball || toy == Feather {
+                assert!(g.fox.x < 950.);
+            }
+            if toy == Treat {
+                assert!(!g.visible());
+                g.launch();
+                assert!(g.visible());
             }
         }
     }
     #[test]
-    fn bubble_race() {
-        let mut room = Room::new(Bubbles);
-        let b = room.bubbles[0];
-        room.interact(b);
-        room.interact(b);
-        assert_eq!(room.player, 1);
-        for _ in 0..1800 {
-            room.advance(0.01);
+    fn butterfly_flies_and_rests() {
+        let mut g = Game::new(Butterfly);
+        g.layout(vec2(1920., 1040.), vec2(300., 800.));
+        for i in 1..=3 {
+            for _ in 0..320 {
+                g.tick(0.025, Vec2::ZERO, false);
+            }
+            assert_eq!(g.hits, i);
+            assert!(!g.active());
+            assert!((g.fox - g.items[0]).length() < 65.);
+            g.press(0);
+            assert!(g.active());
         }
-        assert!(room.hits > 0);
-        assert_eq!(room.player, 1);
     }
-}
-
-#[test]
-fn playground_layout() {
-    use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
-    let ctx = Context::default();
-    super::style(&ctx);
-    let mut app = Pet::new(&ctx, Default::default());
-    app.start_play();
-    let mut renderer = EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false);
-    let mut pixels = vec![[0u8; 4]; 414 * 166];
-    for (i, toy) in [Ball, Feather, Bubbles, Treat].into_iter().enumerate() {
-        let mut room = Room::new(toy);
-        if toy != Bubbles {
-            room.interact(vec2(123., 45.));
-        }
-        app.playroom = Some(room);
-        for _ in 0..3 {
-            let out = ctx.run_ui(
+    #[test]
+    fn inventory_then_stop() {
+        let ctx = Context::default();
+        super::super::style(&ctx);
+        let mut app = Pet::new(&ctx, Default::default());
+        let frame = |app: &mut Pet, events| {
+            let _ = ctx.run_ui(
                 RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(414., 166.))),
+                    events,
+                    modifiers: Modifiers::SHIFT,
                     ..Default::default()
                 },
                 |ui| app.mini(ui),
             );
-            let meshes = ctx.tessellate(out.shapes, out.pixels_per_point);
-            pixels.fill([0; 4]);
-            renderer.render(
-                &mut BufferMutRef::new(&mut pixels, 414, 166),
-                &meshes,
-                &out.textures_delta,
-                out.pixels_per_point,
-            );
+        };
+        let click = |app: &mut Pet, pos, button| {
+            for pressed in [true, false] {
+                frame(
+                    app,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            button,
+                            pressed,
+                            modifiers: Modifiers::SHIFT,
+                        },
+                    ],
+                );
+            }
+            frame(app, vec![]);
+        };
+        frame(&mut app, vec![]);
+        for _ in 0..2 {
+            click(&mut app, pos2(340., 83.), PointerButton::Secondary);
         }
-        assert!(pixels.iter().filter(|p| p[3] > 0).count() > 60000);
-        if std::env::var_os("SARA_SPRITE_DEMO").is_some() {
-            std::fs::write(format!("target/play-{i}.raw"), pixels.as_flattened()).unwrap();
-        }
+        assert!(app.playroom.is_some());
+        click(&mut app, pos2(53., 75.), PointerButton::Primary);
+        assert!(app.playroom.as_ref().unwrap().game.is_some());
+        click(&mut app, pos2(378., 15.), PointerButton::Primary);
+        assert!(app.playroom.is_none() && app.is_pet());
+        frame(&mut app, vec![]);
+        click(&mut app, pos2(340., 83.), PointerButton::Primary);
+        let room = app.playroom.as_mut().unwrap();
+        assert!(room.jump.is_some());
+        room.jump = Some(Instant::now() - Duration::from_millis(460));
+        frame(&mut app, vec![]);
+        assert!(app.playroom.as_ref().unwrap().lift > 42.);
+        app.playroom.as_mut().unwrap().jump = Some(Instant::now() - Duration::from_secs(2));
+        frame(&mut app, vec![]);
+        assert!(app.is_pet() && app.playroom.is_none() && app.mic.is_none());
+    }
+    #[test]
+    fn jump_ends_seated() {
+        let apex = Act::Jump.pose(460);
+        assert_eq!(apex.frame, 49);
+        assert_eq!(apex.offset.y, -14.);
+        let end = Act::Jump.pose(Act::Jump.length());
+        assert_eq!(end.offset, Vec2::ZERO);
+        assert_eq!(end.frame, 24);
     }
 }

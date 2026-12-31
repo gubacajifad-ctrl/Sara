@@ -27,7 +27,7 @@ fn render_every_activity() {
                 let mut hashes = BTreeSet::new();
                 for ms in (0..action.length()).step_by(80) {
                     let pose = action.pose(ms);
-                    assert!(pose.delay > 0 && pose.frame < 49);
+                    assert!(pose.delay > 0 && pose.frame < 50);
                     let start = Instant::now();
                     let out = ctx.run_ui(
                         RawInput {
@@ -259,7 +259,7 @@ fn custom_nap_and_wake() {
 
 #[test]
 fn atlas_roundtrip() {
-    for frame in [0].into_iter().chain(8..=16).chain(20..=48) {
+    for frame in [0].into_iter().chain(8..=16).chain(20..=49) {
         assert!(atlas_slot(frame) < ROWS * 5);
         assert_eq!(atlas_frame(atlas_slot(frame)), frame);
     }

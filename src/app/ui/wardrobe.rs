@@ -149,6 +149,7 @@ impl Pet {
             ui.colored_label(PEACH, "Testar");
             for (a, label) in [
                 (Act::Walk, "Andar"),
+                (Act::Jump, "Pular"),
                 (Act::Sleep, "Dormir"),
                 (Act::Stretch, "Espreguiçar"),
                 (Act::Pet, "Cafuné"),

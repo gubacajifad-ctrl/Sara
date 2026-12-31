@@ -7,7 +7,7 @@ use windows_sys::Win32::{
 };
 type Point = PhysicalPosition<i32>;
 
-fn work_area(p: Point) -> RECT {
+pub(super) fn work_area(p: Point) -> RECT {
     let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
     info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
     // SAFETY: the monitor is selected from a screen coordinate and info is initialized.

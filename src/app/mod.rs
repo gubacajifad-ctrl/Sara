@@ -24,6 +24,7 @@ use std::{
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant},
 };
+pub(crate) use ui::play;
 pub(crate) const MINI: [f32; 2] = [414., 166.];
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
@@ -53,7 +54,7 @@ pub(crate) struct Pet {
     sidebar: bool,
     fox: fox::Fox,
     pub(crate) wardrobe: bool,
-    playroom: Option<ui::play::Room>,
+    pub(crate) playroom: Option<ui::play::Room>,
     pub(crate) perched: bool,
     wake_on_drop: bool,
     pending_click: Option<(Instant, Option<Act>)>,

@@ -9,6 +9,7 @@ pub enum Act {
     Sleep,
     Walk,
     Stretch,
+    Jump,
     // Old preference files can contain retired gestures.
     #[serde(other)]
     Retired,
@@ -20,6 +21,7 @@ pub const GROUPS: &[(&str, &[(Act, &str)])] = &[
         &[
             (Gaze, "Seguir o cursor"),
             (Pet, "Cafuné"),
+            (Jump, "Pular"),
             (Sleep, "Dormir"),
         ],
     ),
@@ -107,6 +109,7 @@ impl Act {
             Walk => 2 * LEG + TURN + 480,
             Stretch => 2700,
             Pet => 1660,
+            Jump => 1140,
             Sleep => 5400,
             Gaze => 1800,
             Retired => 1,
@@ -115,6 +118,19 @@ impl Act {
     pub fn pose(self, elapsed: u64) -> Pose {
         let t = elapsed.min(self.length() - 1);
         match self {
+            Jump => match t {
+                0..=159 => Pose::still(8 + (t / 80) as usize, 40),
+                160..=759 => {
+                    let u = (t - 160) as f32 / 600.;
+                    Pose {
+                        offset: vec2(0., -4. * 14. * u * (1. - u)),
+                        ..Pose::still(49, 25)
+                    }
+                }
+                760..=839 => Pose::still(9, 40),
+                840..=919 => Pose::still(8, 40),
+                _ => Pose::still(24, 50),
+            },
             Walk => {
                 if t < 240 {
                     return Pose::still([23, 37, 31][t as usize / 80], 80);

@@ -26,16 +26,28 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Sara 1.11.0 — Brincar com a Fox
+## Sara 1.14.0 — Rapper, Mago de RPG e Robô Retrô
 
-Clique com o botão do meio na Fox ou dê dois cliques com o botão direito e escolha **Brincar** abaixo dela.
+![Fox com os conjuntos Rapper, Mago de RPG e Robô Retrô](docs/conjuntos-1.14.png)
 
-- **Bolinha** — clique no cenário para lançar a bola e veja a Fox correr atrás dela.
-- **Pena** — mova o mouse pelo cenário para a Fox perseguir a pena. Passe perto do alto para ela pular.
-- **Bolhas** — clique nas bolhas antes da Fox. Cada um tem seu próprio placar.
-- **Petisco** — clique para colocar um morango no chão.
+Em **Configurações → Raposa → Guarda-roupa**, escolha um dos três novos conjuntos ou misture suas 15 peças com as anteriores. Cada conjunto inclui cabeça, rosto, roupa, pescoço e cauda. As cores de cada camada podem ser alteradas separadamente.
 
-Pressione **Esc** ou clique em **×** para sair. O placar recomeça quando você troca de brincadeira ou fecha o painel. As corridas ficam dentro do painel e não contam como passeios automáticos.
+## Sara 1.13.0 — Pulo, borboleta e novos conjuntos
+
+- **Pular** — segure Shift e clique com o botão esquerdo na Fox ou escolha Pular no inventário. Ela pega impulso, salta uma vez e termina sentada no mesmo lugar.
+- **Borboleta** — abra o inventário com Shift e dois cliques direitos na Fox. Escolha Borboleta e acompanhe o voo. Clique nela ou na Fox para iniciar outro voo.
+- **Chef, Corsária e DJ** — escolha um conjunto em Configurações → Raposa → Guarda-roupa ou misture as 13 peças novas com as anteriores. Use Pular na prévia para ver como o visual se move.
+
+## Sara 1.12.0 — Brincadeiras na área de trabalho
+
+Segure **Shift** e dê **dois cliques com o botão direito** na Fox. Escolha um brinquedo no inventário. A aba fecha e a Fox brinca no monitor em que estava, sem um cenário separado.
+
+- **Bolinha** — a bola cai e quica. Arraste a bola e solte em movimento para arremessar. Clique na Fox para lançar outra vez.
+- **Pena** — mova o mouse e a Fox vai atrás da pena.
+- **Bolhas** — clique nas bolhas antes da Fox. O placar mostra seus pontos à esquerda e os dela à direita.
+- **Petisco** — o morango cai e a Fox corre para comer. Clique nela para oferecer outro.
+
+Clique no nome do brinquedo ou no placar para trocar. Clique em **Parar** ou pressione **Esc** com a Sara em foco para retirar os brinquedos e devolver a Fox ao ponto inicial. As corridas são manuais e não entram no limite dos passeios automáticos.
 
 ## Sara 1.10.0 — Guarda-roupa da Fox
 

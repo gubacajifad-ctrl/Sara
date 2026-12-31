@@ -2893,7 +2893,7 @@ dependencies = [
 
 [[package]]
 name = "sara"
-version = "1.11.0"
+version = "1.14.0"
 dependencies = [
  "anyhow",
  "chrono",

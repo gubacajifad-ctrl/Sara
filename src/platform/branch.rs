@@ -5,6 +5,7 @@ type Point = PhysicalPosition<i32>;
 pub(super) struct Branch {
     display: Option<(Window, u8, Point)>,
     restore: Option<Point>,
+    pub toys: super::toys::Display,
     pub drag: bool,
 }
 fn wood(x: i32, y: i32) -> [u8; 4] {
@@ -53,15 +54,43 @@ impl Branch {
         let scale = m.scale_factor();
         let px = |n: f64| (n * scale).round() as i32;
         let pos = w.outer_position()?;
-        if pet.wardrobe && self.restore.is_none() {
-            self.restore = Some(pos);
+        if let Some(room) = pet.playroom.as_ref()
+            && room.jump.is_some()
+        {
+            let home = *self.restore.get_or_insert(pos);
+            let y = (home.y - px(room.lift as f64)).max(origin.y.min(home.y));
+            let dest = Point::new(home.x, y);
+            if dest != pos {
+                w.set_outer_position(dest);
+            }
+            return Ok(());
+        }
+        if let Some(room) = pet.playroom.as_mut()
+            && let Some(game) = room.game.as_mut()
+        {
+            let home = *self.restore.get_or_insert(pos);
+            if let Err(e) = self.toys.sync(events, w, home, game) {
+                pet.playroom = None;
+                pet.wardrobe = false;
+                self.toys = Default::default();
+                w.request_redraw();
+                return Err(e);
+            }
+            return Ok(());
+        }
+        self.toys.clear();
+        if pet.wardrobe && (self.restore.is_none() || pet.playroom.is_some()) {
+            self.restore.get_or_insert(pos);
             let fit = |x: i32, start: i32, len: u32, win: u32| {
                 x.clamp(start, start + len.saturating_sub(win) as i32)
             };
-            w.set_outer_position(Point::new(
+            let fit_pos = Point::new(
                 fit(pos.x, origin.x, size.width, w.inner_size().width),
                 fit(pos.y, origin.y, size.height, w.inner_size().height),
-            ));
+            );
+            if fit_pos != pos {
+                w.set_outer_position(fit_pos);
+            }
         } else if !pet.wardrobe
             && let Some(old) = self.restore.take()
         {
@@ -178,6 +207,46 @@ fn corners() {
                 branch.sync(events, &w, &mut app).unwrap();
                 assert!(app.perched);
             }
+            let mut app = Pet::new(&Context::default(), Default::default());
+            let home = w.outer_position().unwrap();
+            use crate::app::play::{Game, Room, Toy};
+            for toy in [
+                Toy::Ball,
+                Toy::Bubbles,
+                Toy::Feather,
+                Toy::Treat,
+                Toy::Butterfly,
+            ] {
+                app.wardrobe = true;
+                app.playroom = Some(Room {
+                    game: Some(Game::new(toy)),
+                    ..Default::default()
+                });
+                for _ in 0..8 {
+                    branch.sync(events, &w, &mut app).unwrap();
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                assert_ne!(w.outer_position().unwrap(), home);
+                app.wardrobe = false;
+                app.playroom = None;
+                branch.sync(events, &w, &mut app).unwrap();
+                assert_eq!(w.outer_position().unwrap(), home);
+            }
+            let m = w.current_monitor().unwrap();
+            let base = Point::new(m.position().x + 100, m.position().y + 180);
+            w.set_outer_position(base);
+            app.wardrobe = true;
+            app.playroom = Some(Room {
+                jump: Some(Instant::now()),
+                lift: 56.,
+                game: None,
+            });
+            branch.sync(events, &w, &mut app).unwrap();
+            assert!(w.outer_position().unwrap().y < base.y);
+            app.playroom = None;
+            app.wardrobe = false;
+            branch.sync(events, &w, &mut app).unwrap();
+            assert_eq!(w.outer_position().unwrap(), base);
             self.0 = true;
             events.exit();
         }

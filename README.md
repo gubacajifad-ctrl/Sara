@@ -26,7 +26,21 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Sara 1.6.0 para Windows 10 e 11 x64
+## Sara 1.7.0 para Windows 10 e 11 x64
+
+A Sara reconhece mais formas de retomar um assunto em outro chat. Por exemplo, se você contou que toca violão, uma pergunta sobre acordes pode recuperar essa lembrança. O contexto também ajuda a distinguir a bateria de um celular de um instrumento musical.
+
+- Em 24 perguntas reformuladas, a memória esperada apareceu em 7 casos na v1.6.0 e em 24 na v1.7.0.
+- Em 16 perguntas de controle, as recuperações indevidas caíram de 5 para 0.
+- Uma pergunta pessoal como “O que eu poderia fazer para relaxar hoje?” agora segue para a conversa, mesmo com a palavra “hoje”.
+
+Em **Configurações → Memória**, ative **Aprender com meu feedback** e **Usar memórias nas conversas**. Salve as configurações. A busca é local e até três assuntos podem ser enviados ao provedor de chat. Use “sem memória” para pular uma mensagem.
+
+Esses resultados medem a seleção de memórias nos casos usados para aprimorar as regras em português. A resposta final depende do modelo escolhido.
+
+[Método e resultados dos testes](docs/testes-memoria-1.7.md)
+
+## Memórias entre conversas na versão 1.6.0
 
 A Sara agora pode retomar assuntos salvos em outros chats. Por exemplo, se você contou que está aprendendo violão, experimente abrir outra conversa e perguntar “Como posso praticar violão hoje?”.
 

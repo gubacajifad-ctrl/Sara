@@ -81,21 +81,26 @@ fn terms(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     for w in normalized.split_whitespace() {
         if w.len()<3 || "eu meu minha meus minhas uma com por que gosto muito adoro amo prefiro curto estudo estou estudando aprendendo quero aprender fazer trabalho como tenho criando desenvolvendo costumo pratico projeto objetivo sonho hobby meta nome chama chamado chamada para todos todas dias todo sempre tambem curso chamo trabalhando estudante interesse interesso apaixonada apaixonado bastante fazendo comecei favorito favorita sobre mais isso esse essa quando hoje".split_whitespace().any(|t|t==w){continue}
+        if ambiguous(&normalized, w) {
+            continue;
+        }
         out.push(w.to_owned());
-        let group = match w {
-            "violao" | "guitarra" | "piano" | "musica" | "canto" | "bateria" | "teclado"
-            | "musical" => "#musica",
-            "rust" | "python" | "programar" | "programacao" | "javascript" | "software" => {
-                "#codigo"
-            }
-            "fotos" | "foto" | "fotografar" | "fotografia" | "camera" => "#foto",
-            "cachorro" | "cachorra" | "cao" | "cadela" | "canino" => "#cao",
-            "gato" | "gata" | "felino" => "#gato",
-            "corrida" | "correr" | "maratona" => "#corrida",
-            "livros" | "livro" | "leitura" | "ler" => "#leitura",
-            _ => continue,
-        };
-        out.push(group.into());
+        if let Some(group) = concept(w) {
+            out.push(group.into())
+        }
+    }
+    if normalized.starts_with("trabalho como ") || normalized.starts_with("trabalho com ") {
+        out.push("#trabalho".into())
+    }
+    if normalized.contains("conhecer ")
+        && ["sonho", "quero", "planejo", "meta"]
+            .iter()
+            .any(|w| normalized.contains(w))
+    {
+        out.push("#viagem".into());
+    }
+    if normalized.starts_with("me chamo ") || normalized.starts_with("meu nome e ") {
+        out.push("#nome".into())
     }
     out.sort();
     out.dedup();
@@ -325,7 +330,25 @@ impl Profile {
         {
             return vec![];
         }
-        let name = query.contains("meu nome") || query.contains("como me chamo");
+        let name = query.contains("meu nome")
+            || query.contains("como me chamo")
+            || query.contains("como eu me chamo");
+        let leisure = [
+            "relaxar",
+            "descontrair",
+            "distrair",
+            "esvaziar a cabeca",
+            "tempo livre",
+            "passatempo",
+            "meu hobby",
+            "desestressar",
+            "desligar um pouco",
+        ]
+        .iter()
+        .any(|q| query.contains(q))
+            && !query.contains("muscul")
+            && !query.contains("relaxar o ");
+
         let mut words = terms(text);
         words.retain(|w|!"voce lembra lembrarei recorda falei contei conversamos lembraremos sobre sabe qual como quem pra pro uma isso aquele aquela aquilo poderia pode ajudar ajuda agora ainda ontem queria meu vamos foi era esta estou esta estava aqui comigo fazer mais fala falar sem das dos nas nos por tenho tem tinha vai vou te perguntar dicas dica dar que uma sao quero muito essa esse dias".split_whitespace().any(|t|t==w));
         let subject = [
@@ -337,7 +360,7 @@ impl Profile {
         ]
         .into_iter()
         .find(|s| query.contains(s));
-        if words.is_empty() && !name && subject.is_none() {
+        if words.is_empty() && !name && !leisure && subject.is_none() {
             return vec![];
         }
         let mut scores = vec![0_usize; self.topics.len()];
@@ -353,7 +376,29 @@ impl Profile {
             if subject.is_some_and(|s| k.contains(s)) {
                 scores[i] += 6;
             }
-            for w in terms(t) {
+            let cues = terms(t);
+            if leisure
+                && !k.starts_with("trabalho ")
+                && cues.iter().any(|c| {
+                    matches!(
+                        c.as_str(),
+                        "#musica"
+                            | "#foto"
+                            | "#leitura"
+                            | "#xadrez"
+                            | "#pintura"
+                            | "#desenho"
+                            | "#jardim"
+                            | "#bike"
+                            | "#cinema"
+                            | "#natacao"
+                            | "#corrida"
+                    )
+                })
+            {
+                scores[i] += 1;
+            }
+            for w in cues {
                 if words.binary_search(&w).is_ok() {
                     scores[i] += if w.starts_with('#') { 1 } else { 8 }
                 }
@@ -379,7 +424,7 @@ impl Profile {
             .collect();
         hits.sort_unstable_by_key(|&(i, s)| std::cmp::Reverse((s, i)));
         hits.into_iter()
-            .take(if name { 1 } else { 3 })
+            .take(if name || leisure { 1 } else { 3 })
             .map(|(i, _)| self.topics[i].clone())
             .collect()
     }
@@ -473,3 +518,7 @@ mod retrieval_tests {
         }
     }
 }
+mod concepts;
+#[cfg(test)]
+mod paraphrases;
+use concepts::{ambiguous, concept};

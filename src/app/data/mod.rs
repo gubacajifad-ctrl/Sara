@@ -354,9 +354,32 @@ pub(crate) mod http_tests {
         exercise("Oi".into());
     }
     pub fn exercise(text: String) {
+        exercise_chat(text, None);
+    }
+    #[test]
+    fn voice_recall_after_restart() {
+        exercise_chat(
+            "O que eu poderia fazer para relaxar hoje?".into(),
+            Some("Estou aprendendo a tocar violão"),
+        );
+    }
+    fn exercise_chat(text: String, memory: Option<&'static str>) {
         use crate::app::{Event, Pet};
         let ctx = egui::Context::default();
         let mut app = Pet::new(&ctx, Data::default());
+        if let Some(fact) = memory {
+            app.data.profile.enabled = true;
+            app.data.profile.recall = true;
+            app.data.profile.automatic = true;
+            app.add(0, true, fact.into());
+            assert!(app.data.profile.learn(fact));
+            app.data.profile.remember("Anotação reservada");
+            app.save();
+            app = Pet::new(&ctx, Data::load().unwrap());
+            app.new_chat(None);
+            assert_ne!(app.data.current, 0);
+        }
+        let id = app.data.current;
         let expected = text.clone();
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let mut p = Provider::new(
@@ -393,7 +416,14 @@ pub(crate) mod http_tests {
                             break;
                         }
                         if let Ok(v) = serde_json::from_str::<Value>(data) {
-                            assert_eq!(v["messages"][1]["content"], expected);
+                            if let Some(fact) = memory {
+                                let content = v["messages"][1]["content"].as_str().unwrap();
+                                assert!(content.contains(fact) && content.ends_with(&expected));
+                                assert!(!data.contains("Anotação reservada"));
+                                assert_eq!(v["messages"].as_array().unwrap().len(), 2);
+                            } else {
+                                assert_eq!(v["messages"][1]["content"], expected);
+                            }
                             break;
                         }
                     }
@@ -404,11 +434,19 @@ pub(crate) mod http_tests {
         assert_eq!(p.fetch().unwrap(), ["modelo"]);
         app.data.providers[app.data.active] = p;
         app.data.model = "modelo".into();
-        app.tx.send(Event::Voice(0, Ok(text.clone()))).unwrap();
+        if memory.is_some() {
+            assert!(
+                crate::app::actions::run(&app.data, &text)
+                    .unwrap()
+                    .is_none(),
+                "personal question routed away from chat"
+            );
+        }
+        app.tx.send(Event::Voice(id, Ok(text.clone()))).unwrap();
         let start = std::time::Instant::now();
         loop {
             app.events(&ctx);
-            if app.data.chats[0].working.is_none() {
+            if app.data.chats[id].working.is_none() {
                 break;
             }
             assert!(start.elapsed() < Duration::from_secs(10));
@@ -417,8 +455,8 @@ pub(crate) mod http_tests {
         assert_eq!(app.status(), "Olá!");
         worker.join().unwrap();
         let saved = Data::load().unwrap();
-        assert_eq!(saved.chats[0].messages[0].text, text);
-        assert_eq!(saved.chats[0].messages[1].text, "Olá!");
+        assert_eq!(saved.chats[id].messages[0].text, text);
+        assert_eq!(saved.chats[id].messages[1].text, "Olá!");
         fs::remove_file(Data::path().unwrap()).unwrap();
     }
 }

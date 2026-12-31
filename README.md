@@ -26,7 +26,15 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Sara 1.5.0 para Windows 10 e 11 x64
+## Sara 1.6.0 para Windows 10 e 11 x64
+
+A Sara agora pode retomar assuntos salvos em outros chats. Por exemplo, se você contou que está aprendendo violão, experimente abrir outra conversa e perguntar “Como posso praticar violão hoje?”.
+
+Em **Configurações → Memória**, ative **Aprender com meu feedback** e **Usar memórias nas conversas**. Para também guardar assuntos novos sem precisar pedir, ative **Criar memórias e conexões automaticamente**. Salve as configurações.
+
+A busca ocorre no computador. Quando o uso de memórias está ativo, a Sara pode incluir até três assuntos relevantes na mensagem enviada ao provedor de conversa selecionado. O recurso vem desligado. Para pular uma mensagem, inclua **sem memória**. O envio normal da mensagem e o histórico do chat continuam funcionando.
+
+## Criação automática de memórias na versão 1.5.0
 
 A **memória automática** identifica interesses, projetos e hábitos em novas mensagens de texto e falas transcritas. Por exemplo, se você contar que gosta de música e depois disser que está aprendendo violão, a Sara pode ligar os dois assuntos no mapa.
 
@@ -42,7 +50,7 @@ Em **Configurações → Memória**, ative **Aprender com meu feedback** e **Cri
 - **Memória** fica logo abaixo de Persona. Agora reúne o aprendizado por feedback, as preferências, o apelido, a frase de carinho e os assuntos salvos.
 - **Mapa de memórias** permite explorar preferências e ligar assuntos entre si. Ative **Aprender com meu feedback**, guarde dois assuntos e clique em um ponto verde para criar uma ligação. Use os botões de zoom e arraste para navegar. Salve as configurações.
 
-As ligações ficam no computador. Para compartilhar um assunto com o provedor, abra **Conversa → Retomar**, revise o rascunho e envie. O estilo da resposta e uma prioridade escolhida para decisões podem ser enviados ao modelo.
+As ligações ficam no computador. Para retomar manualmente um assunto, abra **Conversa → Retomar**, revise o rascunho e envie. O estilo da resposta e uma prioridade escolhida para decisões podem ser enviados ao modelo.
 
 [Como funciona a personalização](docs/vinculo-e-personalizacao.md)
 

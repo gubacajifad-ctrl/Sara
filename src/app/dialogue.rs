@@ -97,6 +97,7 @@ pub struct Profile {
     pub ritual: String,
     pub topics: Vec<String>,
     pub automatic: bool,
+    pub recall: bool,
     pub links: Vec<(usize, usize)>,
     // Rows are situations and columns are possible responses. No event history.
     votes: [[i8; 3]; 3],

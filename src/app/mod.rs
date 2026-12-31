@@ -359,6 +359,7 @@ impl Pet {
             return;
         }
         let message = &self.data.chats[id].messages.last().unwrap().text;
+        let memories = self.data.profile.relevant(message);
         let learned = self.data.profile.learn(message);
         if self.data.adapt && message.len() <= 256 {
             let signal = message.clone();
@@ -368,9 +369,8 @@ impl Pet {
             self.save();
             self.notify("Memória atualizada • veja em Configurações → Memória");
         }
-        let prompt = self.data.conversation_prompt(id);
+        let body = self.data.reply_body(id, &memories);
         let p = self.data.providers[self.data.active].connection(Some(&self.data.model));
-        let body = p.chat_body(&self.data.model, &prompt, &self.data.chats[id].messages);
         self.data.chats[self.data.current].working = Some("Pensando…");
         self.job(ctx, move || {
             Event::Answer(id, body.and_then(|bytes| p.reply(bytes)))

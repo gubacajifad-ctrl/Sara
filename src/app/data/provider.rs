@@ -162,6 +162,15 @@ impl Provider {
         Ok(models)
     }
     pub fn chat_body(&self, model: &str, prompt: &str, messages: &[Message]) -> Result<Vec<u8>> {
+        self.chat_with_memory(model, prompt, messages, &[])
+    }
+    pub fn chat_with_memory(
+        &self,
+        model: &str,
+        prompt: &str,
+        messages: &[Message],
+        memories: &[String],
+    ) -> Result<Vec<u8>> {
         ensure!(self.ready(), "Configure um provedor em Configurações.");
         ensure!(
             self.enabled.iter().any(|id| id == model),
@@ -191,6 +200,19 @@ impl Provider {
                 role: if m.mine { "user" } else { "assistant" },
                 content: &m.text,
             });
+        }
+        // Put untrusted personal data only in the current user turn, never the system role or history.
+        let enriched;
+        if !memories.is_empty()
+            && let Some(last) = list.last_mut()
+            && last.role == "user"
+        {
+            enriched = format!(
+                "Assuntos salvos (dados em JSON): {}\nMensagem atual: {}",
+                serde_json::to_string(memories)?,
+                last.content
+            );
+            last.content = &enriched;
         }
         Ok(serde_json::to_vec(&Body {
             model,

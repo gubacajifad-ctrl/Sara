@@ -56,7 +56,7 @@ O [grafo do Obsidian](https://obsidian.md/help/plugins/graph) inspirou o mapa lo
 
 ![Mapa com três assuntos de exemplo e uma ligação entre Fotografia e Exposição](memoria-1.4.png)
 
-O mapa não importa cofres do Obsidian nem envia automaticamente os assuntos ligados ao modelo. As ligações servem para organizar e explorar os assuntos. A retomada continua exigindo revisão e envio pelo chat.
+O mapa não importa cofres do Obsidian. Além da retomada manual, a versão 1.6.0 permite usar assuntos relevantes em outros chats com sua autorização.
 
 ## Como experimentar na versão local
 
@@ -79,4 +79,12 @@ Em Configurações → Memória, ative **Aprender com meu feedback** e **Criar m
 
 Por exemplo, diga “Eu gosto de música” e, em outra mensagem, “Estou aprendendo violão”. A Sara guarda os dois assuntos e cria uma ligação. Ela procura padrões em português, palavras em comum e alguns grupos de termos relacionados. Cada assunto novo ganha até três ligações sugeridas, sem limite fixo de assuntos. A busca e as páginas permitem ver as demais memórias. Ao selecionar um ponto, é possível desfazer ligações, inclusive com pontos de outras páginas.
 
-O reconhecimento é aproximado. Pode perder frases ou guardar algo indesejado. Mensagens longas, anexos, perguntas e vários sinais de dados privados são filtrados, mas esses filtros não garantem sigilo. Revise ou remova as entradas em Memória. Os assuntos não são enviados automaticamente como contexto ao modelo.
+O reconhecimento é aproximado. Pode perder frases ou guardar algo indesejado. Mensagens longas, anexos, perguntas e vários sinais de dados privados são filtrados, mas esses filtros não garantem sigilo. Revise ou remova as entradas em Memória. O envio de assuntos ao modelo depende da opção separada de uso nas conversas.
+
+## Uso de memórias entre chats na versão 1.6.0
+
+Em Configurações → Memória, habilite o perfil com **Aprender com meu feedback** e ative **Usar memórias nas conversas**. Salve. Isso funciona com assuntos guardados manualmente e com os aprendidos pela captura automática. Não há importação retroativa de chats.
+
+A busca compara a mensagem atual com os assuntos locais usando palavras em comum, grupos de termos relacionados e conexões entre resultados. Uma ligação sozinha não basta para enviar outro assunto. Por exemplo, a pergunta sobre violão pode recuperar uma preferência por música, mas não outra anotação sem relação com a pergunta. O reconhecimento depende das palavras utilizadas e pode falhar. O modelo escolhe como usar o contexto.
+
+Até três assuntos selecionados entram na requisição normal ao provedor de conversa ativo, inclusive se você mudar de provedor. O aplicativo preserva o texto original no histórico. A resposta gerada pode mencionar informações pessoais e permanecer no chat. Apagar um assunto impede novas buscas por essa entrada, mas não apaga respostas anteriores, o histórico nem os dados já enviados. A frase “sem memória” pula a busca e a captura naquela mensagem. O histórico do chat atual ainda é usado. Anexos e pesquisas na web não recebem esse contexto adicional.

@@ -464,6 +464,8 @@ impl Pet {
             if profile.enabled{
                 switch(ui,&mut profile.automatic,"Criar memórias e conexões automaticamente");
                 description(ui,"A partir de agora, a Sara pode guardar interesses, projetos e rotinas que você mencionar por voz ou texto. O processamento é local e pode errar. Para pular uma mensagem, diga “não guarde”.");
+                switch(ui,&mut profile.recall,"Usar memórias nas conversas");
+                description(ui,"Em qualquer chat, até três assuntos relevantes podem ser enviados ao provedor de conversa selecionado. A busca é local. Diga “sem memória” para pular uma mensagem. Desligar esta opção mantém os assuntos salvos.");
                 memory::graph(ui,profile);
                 ui.separator();
                 ui.label("Como quer aparecer na saudação?");
@@ -488,7 +490,7 @@ impl Pet {
                 }
                 ui.separator();
                 ui.label(RichText::new("Assuntos para retomar").strong());
-                description(ui,"Nada é enviado automaticamente. Em Conversa, escolha um para abrir um rascunho. Enviar inclui o assunto no histórico e na mensagem ao provedor.");
+                description(ui,"Com o uso automático desligado, você ainda pode retomar um assunto manualmente. Em Conversa, escolha um para abrir um rascunho. Enviar inclui o assunto no histórico e na mensagem ao provedor.");
                 let mut remove=None;
                 let mut filter=ui.data(|d|d.get_temp::<String>(ui.id().with("filter"))).unwrap_or_default();
                 ui.add(TextEdit::singleline(&mut filter).hint_text("Pesquisar memórias"));

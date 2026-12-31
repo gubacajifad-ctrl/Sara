@@ -110,7 +110,7 @@ fn real_events_and_controls() {
                     assert!(app.wardrobe && app.pending_click.is_none() && app.mic.is_none());
                     render(&mut app, vec![]);
                 } else {
-                    assert!(app.full)
+                    assert!(app.full && app.floating())
                 }
             }
         }
@@ -138,24 +138,44 @@ fn fixed_eyes() {
 }
 #[test]
 fn walks() {
-    let mut m = Motion::seeded(234);
-    let p: Preferences = serde_json::from_str(r#"{"disabled":["Peek","Run"]}"#).unwrap();
-    let mut times = BTreeSet::new();
-    for block in 0..48 {
-        let mut count = 0;
-        for t in 0..1800 {
+    let mut p: Preferences = serde_json::from_str(r#"{"disabled":["Peek","Run"]}"#).unwrap();
+    assert!(p.edges && !p.locked);
+    let count = |p: &Preferences| {
+        let mut m = Motion::seeded(234);
+        let mut walks = 0;
+        let mut history = Vec::new();
+        for t in (0..10800000).step_by(500) {
             let old = m.current;
-            m.sample((block * 1800 + t) * 1000, &p, false, false, 24);
+            m.sample(t, p, false, false, 24);
             if old != m.current && m.current == Some(Act::Walk) {
-                count += 1;
-                times.insert(t);
+                history.push(t);
+                if history.len() > 3 {
+                    assert!(t - history[history.len() - 4] > 1_800_000);
+                }
+                walks += 1;
             }
         }
-        assert_eq!(count, 1);
-    }
-    assert!(times.len() > 30);
+        walks
+    };
+    p.disabled.insert(Act::Sleep);
+    let natural = count(&p);
+    assert!(natural > 2);
+    p.frequency = 3;
+    assert!(count(&p) > natural);
+    p.locked = true;
+    assert_eq!(count(&p), 0);
+    let mut m = Motion::seeded(4);
+    let mut reopened = Motion::seeded(90);
+    p.locked = false;
+    reopened.restore_walk(610_000);
+    reopened.sample(600_000, &p, false, false, 24);
+    assert_ne!(reopened.current, Some(Act::Walk));
+    p.locked = false;
+    m.sample(12500, &p, false, false, 24);
+    assert_eq!(m.current, Some(Act::Walk));
+    m.sample(12540, &p, false, true, 24);
+    assert_ne!(m.current, Some(Act::Walk));
 }
-
 #[test]
 fn wardrobe_layout() {
     let ctx = Context::default();

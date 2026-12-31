@@ -44,6 +44,9 @@ pub(crate) struct Pet {
     data: Data,
     page: Page,
     full: bool,
+    compact_chat: bool,
+    graph_open: bool,
+    return_compact: bool,
     exit_requested: bool,
     sidebar: bool,
     fox: fox::Fox,
@@ -94,13 +97,18 @@ impl Pet {
         let popup = std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--alert"));
         let mut alarm = wake::Alarm::new(popup);
         alarm.sync(&data.tasks);
+        let mut fox = fox::Fox::new(ctx);
+        fox.restore_walk(data.animation.next_walk_ms);
         Self {
             data,
             page: Page::Chat,
             full: false,
+            compact_chat: false,
+            return_compact: false,
             exit_requested: false,
             sidebar: false,
-            fox: fox::Fox::new(ctx),
+            fox,
+            graph_open: false,
             wardrobe: false,
             perched: false,
             wake_on_drop: false,
@@ -191,9 +199,49 @@ impl Pet {
             }
         }
     }
+    pub(crate) fn has_bubble(&self) -> bool {
+        !self.status().is_empty() || self.alert.is_some()
+    }
+    pub(crate) fn floating(&self) -> bool {
+        self.full && self.compact_chat
+    }
+    pub(crate) fn is_pet(&self) -> bool {
+        !self.full && !self.wardrobe
+    }
+    pub(crate) fn window_edges(&self) -> bool {
+        self.data.animation.edges && !self.data.animation.locked && !self.perched
+    }
+    pub(crate) fn step(&mut self) -> Vec2 {
+        let delta = std::mem::take(&mut self.fox.step);
+        if self.is_pet() && !self.perched && !self.data.animation.locked {
+            delta
+        } else {
+            Vec2::ZERO
+        }
+    }
+    pub(crate) fn turn(&mut self, x: bool, y: bool) {
+        self.fox.turn(x, y)
+    }
+    fn resize_chat(&mut self, ctx: &Context, small: bool) {
+        self.compact_chat = small;
+        self.scroll = true;
+        ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if small {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        }));
+        ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!small));
+        if small {
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(442., 488.)));
+            ctx.memory_mut(|m| m.request_focus(Id::new(("draft", self.data.current))));
+        }
+        ctx.request_repaint();
+    }
     fn expand(&mut self, ctx: &Context, full: bool) {
         self.popup = None;
         self.full = full;
+        self.compact_chat = full;
+        self.return_compact = false;
         self.wardrobe = false;
         self.pending_click = None;
         if !full {
@@ -205,13 +253,11 @@ impl Pet {
             self.page = Page::Chat;
             self.scroll = true;
         }
-        ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if full {
-            WindowLevel::Normal
+        if full {
+            self.resize_chat(ctx, true);
         } else {
-            WindowLevel::AlwaysOnTop
-        }));
-        ctx.send_viewport_cmd(ViewportCommand::Fullscreen(full));
-        if !full {
+            ctx.send_viewport_cmd(ViewportCommand::WindowLevel(WindowLevel::AlwaysOnTop));
+            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(MINI.into()));
             if let Some(p) = self.position {
                 ctx.send_viewport_cmd(ViewportCommand::OuterPosition(p))
@@ -645,6 +691,15 @@ impl Pet {
         }
         self.fox.dress(ctx, self.data.animation.hat);
         self.events(ctx);
+        if self.full {
+            if self.compact_chat && self.page != Page::Chat {
+                self.return_compact = true;
+                self.resize_chat(ctx, false);
+            } else if self.return_compact && self.page == Page::Chat {
+                self.return_compact = false;
+                self.resize_chat(ctx, true);
+            }
+        }
         self.check_context(ctx);
         let previous = self.alert.take();
         if !self.data.tasks.is_empty() {
@@ -688,7 +743,11 @@ impl Pet {
                     .is_some_and(|s| !s.is_empty())
             })
         {
-            self.expand(ctx, false)
+            if self.graph_open {
+                self.graph_open = false;
+            } else {
+                self.expand(ctx, false)
+            }
         }
         if self.full {
             if matches!(self.page, Page::Tasks | Page::History) && !self.status().is_empty() {

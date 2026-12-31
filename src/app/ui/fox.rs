@@ -133,6 +133,8 @@ pub(crate) struct Fox {
     hat: u8,
     start: Instant,
     motion: Motion,
+    pub step: Vec2,
+    last_step: Option<u64>,
     pub gaze: GazeTarget,
     flip: bool,
     pub offset: Vec2,
@@ -167,6 +169,8 @@ impl Fox {
             hat: 0,
             start: Instant::now(),
             motion: Motion::new(),
+            step: Vec2::ZERO,
+            last_step: None,
             gaze: Default::default(),
             flip: false,
             offset: Vec2::ZERO,
@@ -176,7 +180,21 @@ impl Fox {
     fn now(&self) -> u64 {
         self.start.elapsed().as_millis() as u64
     }
+    pub fn turn(&mut self, x: bool, y: bool) {
+        if x {
+            self.motion.heading.x *= -1.;
+        }
+        if y {
+            self.motion.heading.y *= -1.;
+        }
+    }
+    pub fn restore_walk(&mut self, deadline: i64) {
+        self.motion
+            .restore_walk(deadline.saturating_sub(chrono::Utc::now().timestamp_millis()));
+    }
     pub fn reset(&mut self) {
+        self.step = Vec2::ZERO;
+        self.last_step = None;
         self.motion.reset(self.now());
         self.offset = Vec2::ZERO;
         self.flip = false;
@@ -232,15 +250,35 @@ impl Fox {
     pub fn sleeping(&self) -> bool {
         self.motion.current == Some(Act::Sleep)
     }
-    pub fn mini(&mut self, ui: &mut Ui, c: Pos2, p: &Preferences, busy: bool, quiet: bool) {
+    pub fn mini(
+        &mut self,
+        ui: &mut Ui,
+        c: Pos2,
+        p: &Preferences,
+        busy: bool,
+        quiet: bool,
+    ) -> Option<i64> {
+        let was_walking = self.motion.current == Some(Act::Walk);
         let pose = self
             .motion
             .sample(self.now(), p, busy, quiet, self.gaze.frame());
+        let now = self.now();
+        self.step = if self.motion.current == Some(Act::Walk) {
+            let ms = now
+                .saturating_sub(self.last_step.replace(now).unwrap_or(now))
+                .min(100);
+            self.motion.heading * (ms as f32 * 0.082)
+        } else {
+            self.last_step = None;
+            Vec2::ZERO
+        };
         self.offset = pose.offset;
         self.flip = pose.flip;
         self.paint(ui, c, 136., pose);
         ui.ctx()
             .request_repaint_after(Duration::from_millis(pose.delay.max(30)));
+        (!was_walking && self.motion.current == Some(Act::Walk))
+            .then(|| chrono::Utc::now().timestamp_millis() + self.motion.remaining(now))
     }
     pub fn preview(&mut self, a: Act) {
         self.preview = Some((a, Instant::now()));

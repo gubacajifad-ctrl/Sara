@@ -316,9 +316,12 @@ impl Pet {
                     || r.is_pointer_button_down_on();
                 if self.perched && !busy {
                     self.fox.nap(ui, c, &self.data.animation);
-                } else {
+                } else if let Some(deadline) =
                     self.fox
-                        .mini(ui, c, &self.data.animation, busy, quiet || self.perched);
+                        .mini(ui, c, &self.data.animation, busy, quiet || self.perched)
+                {
+                    self.data.animation.next_walk_ms = deadline;
+                    self.save();
                 }
                 self.bubble(ui, c);
             });
@@ -542,6 +545,59 @@ impl Pet {
             self.close_tab(pos);
         }
     }
+    fn small_chat(&mut self, root: &mut Ui) {
+        let ctx = root.ctx().clone();
+        CentralPanel::default()
+            .frame(
+                Frame::NONE
+                    .fill(BG)
+                    .corner_radius(18)
+                    .stroke(Stroke::new(1_f32, Color32::from_gray(68)))
+                    .inner_margin(12),
+            )
+            .show_inside(root, |ui| {
+                compact(ui);
+                ui.horizontal(|ui| {
+                    let (avatar, _) = ui.allocate_exact_size(Vec2::splat(34.), Sense::hover());
+                    self.fox.draw(ui, avatar.center(), 34., 0);
+                    let (handle, drag) = ui.allocate_exact_size(
+                        vec2((ui.available_width() - 194.).max(50.), 34.),
+                        Sense::drag(),
+                    );
+                    ui.painter().text(
+                        handle.left_center(),
+                        Align2::LEFT_CENTER,
+                        "Sara",
+                        FontId::proportional(18.),
+                        PEACH,
+                    );
+                    if drag.on_hover_cursor(CursorIcon::Grab).drag_started() {
+                        ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if tool(ui, Icon::Minimize, "Voltar ao pet • Esc") {
+                            self.expand(&ctx, false);
+                        }
+                        if tool(ui, Icon::Settings, "Configurações") {
+                            self.page = Page::Settings;
+                            ctx.request_repaint();
+                        }
+                        if ui
+                            .button("Ampliar")
+                            .on_hover_text("Abrir a janela completa")
+                            .clicked()
+                        {
+                            self.resize_chat(&ctx, false);
+                        }
+                        if tool(ui, Icon::Plus, "Nova conversa") {
+                            self.new_chat(None);
+                        }
+                    });
+                });
+                ui.separator();
+                self.conversation(ui, &ctx);
+            });
+    }
     pub fn desktop(&mut self, root: &mut Ui) {
         let ctx = &root.ctx().clone();
         if self.page == Page::Settings {
@@ -559,6 +615,10 @@ impl Pet {
                 .position(|&id| id == self.data.current)
         {
             self.close_tab(pos);
+        }
+        if self.compact_chat {
+            self.small_chat(root);
+            return;
         }
         if self.sidebar {
             Panel::left("menu")
@@ -588,7 +648,7 @@ impl Pet {
                     let show_avatar = self.page != Page::Chat
                         || !self.data.chats[self.data.current].messages.is_empty();
                     let width =
-                        (ui.available_width() - if show_avatar { 148. } else { 109. }).max(90.);
+                        (ui.available_width() - if show_avatar { 224. } else { 185. }).max(90.);
                     ui.allocate_ui_with_layout(
                         vec2(width, 30.),
                         Layout::top_down(Align::Min),
@@ -598,6 +658,9 @@ impl Pet {
                         self.window_controls(ui, ctx);
                         if tool(ui, Icon::Settings, "Configurações") {
                             self.page = Page::Settings;
+                        }
+                        if self.page == Page::Chat && ui.button("Compacto").clicked() {
+                            self.resize_chat(ctx, true);
                         }
                         if show_avatar {
                             let (rect, _) =
@@ -660,7 +723,11 @@ impl Pet {
                 123.
             })
         .max(60.);
-        let h = if empty { h.min(height * 0.47) } else { h };
+        let h = if empty && !self.compact_chat {
+            h.min(height * 0.47)
+        } else {
+            h
+        };
         let mut area = ScrollArea::vertical()
             .id_salt(("conversation", self.data.current))
             .auto_shrink([false, false])
@@ -884,7 +951,12 @@ impl Pet {
                     .on_hover_text(text);
             });
         });
-        if empty && height > 400. && self.mic.is_none() && self.data.chats[id].working.is_none() {
+        if empty
+            && !self.compact_chat
+            && height > 400.
+            && self.mic.is_none()
+            && self.data.chats[id].working.is_none()
+        {
             ui.add_space(8.);
             ui.horizontal_wrapped(|ui| {
                 for scene in crate::app::dialogue::SCENES {
@@ -977,9 +1049,11 @@ mod tests {
         for (name, page) in [
             ("chat", Page::Chat),
             ("perfil-sara", Page::Settings),
+            ("grafo3d", Page::Settings),
             ("acolhimento", Page::Chat),
             ("modelos", Page::Chat),
             ("lista", Page::Settings),
+            ("compacto", Page::Chat),
             ("conversa", Page::Chat),
             ("voz", Page::Settings),
             ("agenda", Page::Tasks),
@@ -994,6 +1068,18 @@ mod tests {
             let ctx = Context::default();
             let mut app = Pet::new(&ctx, Data::default());
             app.page = page;
+            app.compact_chat = name == "compacto";
+            let (w, h) = if app.compact_chat { (442, 488) } else { (w, h) };
+            if app.compact_chat {
+                app.data.chats[0].messages.push(Message {
+                    mine: true,
+                    text: "Sara, vamos organizar meu dia?".into(),
+                });
+                app.data.chats[0].messages.push(Message {
+                    mine: false,
+                    text: "Vamos! Qual é a primeira coisa que você quer resolver hoje?".into(),
+                });
+            }
             if name == "modelos" {
                 let p = &mut app.data.providers[app.data.active];
                 p.enabled = vec!["llama3.2".into(), "qwen3:8b".into(), "mistral:7b".into()];
@@ -1046,6 +1132,69 @@ mod tests {
                 app.data.profile.ritual = "Uma coisa de cada vez".into();
             }
             app.section = match name {
+                "grafo3d" => {
+                    app.graph_open = true;
+                    let p = &mut app.data.profile;
+                    p.enabled = true;
+                    for t in [
+                        "Fotografia",
+                        "Viagem",
+                        "Exposição",
+                        "Lisboa",
+                        "Inglês",
+                        "Roteiro",
+                        "Violão",
+                        "Canto",
+                        "Jazz",
+                        "Show de sábado",
+                        "Caminhadas",
+                        "Parque",
+                        "Livro de receitas",
+                        "Café",
+                        "Culinária",
+                        "Família",
+                        "Curso de Rust",
+                        "Projeto Sara",
+                        "Jogos",
+                        "Clube de leitura",
+                        "Poesia",
+                        "Biblioteca",
+                        "Aprender piano",
+                        "Bicicleta",
+                    ] {
+                        p.remember(t);
+                    }
+                    for (a, b) in [
+                        (0, 1),
+                        (0, 2),
+                        (1, 3),
+                        (3, 4),
+                        (1, 5),
+                        (3, 5),
+                        (6, 7),
+                        (7, 8),
+                        (6, 8),
+                        (8, 9),
+                        (8, 22),
+                        (10, 11),
+                        (10, 23),
+                        (11, 23),
+                        (12, 13),
+                        (12, 14),
+                        (14, 15),
+                        (13, 15),
+                        (16, 17),
+                        (16, 18),
+                        (19, 20),
+                        (20, 21),
+                        (19, 21),
+                        (13, 19),
+                        (2, 3),
+                    ] {
+                        p.toggle_link(a, b);
+                    }
+                    7
+                }
                 "perfil-sara" => {
                     for t in ["Fotografia", "Viagem", "Exposição"] {
                         app.data.profile.remember(t);
@@ -1106,7 +1255,10 @@ mod tests {
                 pixels.iter().any(|c| c[2] > 220),
                 "Sem texto claro em {name}"
             );
-            if name != "balao" {
+            if app.compact_chat {
+                assert_eq!(pixels[0][3], 0);
+                assert_eq!(pixels[w * h / 2 + w / 2][3], 255);
+            } else if name != "balao" {
                 assert!(
                     pixels.iter().all(|px| px[3] == 255),
                     "Transparência em {name}"
@@ -1136,6 +1288,24 @@ mod tests {
             }
             f.write_all(pixels.as_flattened()).unwrap();
         }
+    }
+    #[test]
+    fn compact_mode_keeps_draft() {
+        let ctx = Context::default();
+        let mut app = Pet::new(&ctx, Data::default());
+        app.data.chats[0].draft = "meu rascunho".into();
+        app.expand(&ctx, true);
+        assert!(app.floating());
+        for _ in 0..2 {
+            render(&ctx, &mut app, vec2(442., 488.), vec![]);
+        }
+        let out = render(&ctx, &mut app, vec2(442., 488.), vec![]);
+        for label in ["Ampliar", "Sara", "meu rascunho", "Conversa"] {
+            assert!(out.shapes.iter().any(|s|matches!(&s.shape,Shape::Text(t) if t.galley.text()==label && t.pos.y+t.galley.size().y<=488. && t.pos.x+t.galley.size().x<=442.)),"{label}");
+        }
+        app.resize_chat(&ctx, false);
+        assert!(!app.floating());
+        assert_eq!(app.data.chats[0].draft, "meu rascunho");
     }
     #[test]
     fn manual_agenda() {

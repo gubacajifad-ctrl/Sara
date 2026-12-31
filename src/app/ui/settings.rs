@@ -173,6 +173,14 @@ fn description(ui: &mut Ui, text: &str) {
 }
 impl Pet {
     pub(super) fn settings(&mut self, root: &mut Ui) {
+        if self.graph_open {
+            CentralPanel::default()
+                .frame(Frame::NONE.fill(CANVAS).inner_margin(16))
+                .show_inside(root, |ui| {
+                    memory::graph(ui, &mut self.data.profile, &mut self.graph_open);
+                });
+            return;
+        }
         let ctx = &root.ctx().clone();
         CentralPanel::default()
             .frame(Frame::NONE.fill(CANVAS))
@@ -400,6 +408,14 @@ impl Pet {
 
     fn fox_settings(&mut self, ui: &mut Ui) {
         let p = &mut self.data.animation;
+        switch(ui, &mut p.locked, "Fixar a Sara no lugar");
+        description(
+            ui,
+            "Mesmo fixa, você pode arrastar a Sara para outra posição.",
+        );
+        ui.add_enabled_ui(!p.locked,|ui|{switch(ui,&mut p.edges,"Passear sobre janelas");
+            description(ui,"Solte a Sara perto da borda superior de uma janela para ela acompanhar a janela. Arraste para longe para soltar.");
+        });
         choose(
             ui,
             "Frequência",
@@ -416,7 +432,7 @@ impl Pet {
             );
             ui.weak("sem interação");
         });
-        ui.colored_label(DIM," Clique para acordar ou arraste para sair do galho. Uma caminhada a cada 30 minutos. A frequência ajusta o espreguiçar. Desativada pausa todos os gestos.");
+        ui.colored_label(DIM," Clique para acordar ou arraste para sair do galho. No máximo 3 passeios a cada 30 minutos. A frequência ajusta o intervalo. Desativada pausa todos os gestos.");
         for &(title, items) in motion::GROUPS {
             heading(ui, title);
             let columns = ((ui.available_width() / 205.) as usize).clamp(1, 4);
@@ -466,7 +482,7 @@ impl Pet {
                 description(ui,"A partir de agora, a Sara pode guardar interesses, projetos e rotinas que você mencionar por voz ou texto. O processamento é local e pode errar. Para pular uma mensagem, diga “não guarde”.");
                 switch(ui,&mut profile.recall,"Usar memórias nas conversas");
                 description(ui,"Em qualquer chat, até três assuntos relevantes podem ser enviados ao provedor de conversa selecionado. A busca é local. Diga “sem memória” para pular uma mensagem. Desligar esta opção mantém os assuntos salvos.");
-                memory::graph(ui,profile);
+                memory::graph(ui,profile,&mut self.graph_open);
                 ui.separator();
                 ui.label("Como quer aparecer na saudação?");
                 ui.add(TextEdit::singleline(&mut profile.nickname).hint_text("Apelido opcional").char_limit(32).desired_width(f32::INFINITY));

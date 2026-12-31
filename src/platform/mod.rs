@@ -1,5 +1,6 @@
 mod branch;
 mod surface;
+mod travel;
 use crate::app::{MINI, Pet, data::Data};
 use anyhow::Result;
 use egui::{Context, ViewportId};
@@ -16,6 +17,7 @@ use winit::{
 
 struct Desktop {
     branch: branch::Branch,
+    travel: travel::Travel,
     ctx: Context,
     app: Pet,
     window: Option<Window>,
@@ -70,7 +72,10 @@ impl Desktop {
                 .iter()
                 .any(|c| matches!(c, egui::ViewportCommand::StartDrag))
             {
-                self.branch.drag = true;
+                if self.app.is_pet() {
+                    self.branch.drag = true;
+                    self.travel.start_drag(&self.app);
+                }
             }
             egui_winit::process_viewport_commands(
                 &self.ctx,
@@ -177,6 +182,9 @@ impl ApplicationHandler<()> for Desktop {
             if let Err(err) = self.branch.sync(events, w, &mut self.app) {
                 eprintln!("Galho: {err}");
             }
+            if let Some(at) = self.travel.sync(w, &mut self.app) {
+                next = Some(next.map_or(at, |t| t.min(at)));
+            }
             if self.branch.drag {
                 let poll = Instant::now() + std::time::Duration::from_millis(50);
                 next = Some(next.map_or(poll, |t| t.min(poll)));
@@ -249,6 +257,7 @@ pub fn run(data: Data) -> Result<()> {
     );
     let mut desktop = Desktop {
         branch: Default::default(),
+        travel: Default::default(),
         app: Pet::new(&ctx, data),
         ctx,
         input,

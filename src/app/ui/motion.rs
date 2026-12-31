@@ -32,6 +32,9 @@ pub const GROUPS: &[(&str, &[(Act, &str)])] = &[
 #[serde(default)]
 pub struct Preferences {
     pub frequency: usize,
+    pub locked: bool,
+    pub next_walk_ms: i64,
+    pub edges: bool,
     pub sleep_seconds: u64,
     pub hat: u8,
     pub corner: u8,
@@ -41,6 +44,9 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             frequency: 2,
+            locked: false,
+            next_walk_ms: 0,
+            edges: true,
             sleep_seconds: 60,
             hat: 0,
             corner: 0,
@@ -193,7 +199,7 @@ pub struct Motion {
     pub current: Option<Act>,
     since: u64,
     seed: u64,
-    block: u64,
+    pub heading: Vec2,
     walk_at: Option<u64>,
     stretch_at: u64,
     idle_since: u64,
@@ -206,17 +212,23 @@ impl Motion {
             .as_nanos() as u64;
         Self::seeded(seed)
     }
+    pub fn restore_walk(&mut self, remaining: i64) {
+        self.walk_at = Some(remaining.clamp(12000, 30 * 60 * 1000) as u64);
+    }
+    pub fn remaining(&self, now: u64) -> i64 {
+        self.walk_at.unwrap_or(now).saturating_sub(now) as i64
+    }
     pub fn seeded(seed: u64) -> Self {
         let mut state = Self {
             current: None,
             since: 0,
             seed,
-            block: 0,
+            heading: vec2(-1., 0.),
             walk_at: None,
             stretch_at: 120000,
             idle_since: 0,
         };
-        state.schedule(0);
+        state.walk_at = Some(12000);
         state
     }
     fn random(&mut self) -> u64 {
@@ -225,11 +237,6 @@ impl Motion {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         self.seed >> 16
-    }
-    fn schedule(&mut self, block: u64) {
-        self.block = block;
-        // Keep a buffer at both ends so two walks cannot happen back to back.
-        self.walk_at = Some(block * BLOCK + 60000 + self.random() % (BLOCK - 120000));
     }
     pub fn reset(&mut self, now: u64) {
         self.current = None;
@@ -265,8 +272,11 @@ impl Motion {
         quiet: bool,
         gaze: usize,
     ) -> Pose {
-        if now / BLOCK != self.block {
-            self.schedule(now / BLOCK);
+        if (quiet || busy || p.locked) && self.current == Some(Walk) {
+            self.reset(now);
+        }
+        if (quiet || busy) && self.walk_at.is_some_and(|t| t < now + 2500) {
+            self.walk_at = Some(now + 2500);
         }
         if busy || quiet {
             self.idle_since = now;
@@ -280,7 +290,21 @@ impl Motion {
                     sleep_pose(4900 + elapsed - (NAP_DURATION - 500), true)
                 };
             }
-            if a != Sleep && p.enabled(a) && elapsed < a.length() && !busy {
+            if a == Walk
+                && (!p.enabled(Sleep)
+                    || now < self.idle_since + p.sleep_seconds.clamp(10, 3600) * 1000)
+                && p.enabled(a)
+                && elapsed < 3840
+                && !busy
+                && !quiet
+                && !p.locked
+            {
+                return Pose {
+                    flip: self.heading.x > 0.,
+                    ..Pose::still(29 + (elapsed / 80 % 8) as usize, 40)
+                };
+            }
+            if a != Walk && a != Sleep && p.enabled(a) && elapsed < a.length() && !busy {
                 return a.pose(elapsed);
             }
             if a == Sleep && !busy && p.enabled(Sleep) {
@@ -293,8 +317,22 @@ impl Motion {
             }
         }
         let nap_at = self.idle_since + p.sleep_seconds.clamp(10, 3600) * 1000;
-        if !busy && !quiet && p.enabled(Walk) && self.walk_at.is_some_and(|at| now >= at) {
-            self.walk_at = None;
+        if !busy
+            && !quiet
+            && !p.locked
+            && p.enabled(Walk)
+            && self.walk_at.is_some_and(|at| now >= at)
+            && (!p.enabled(Sleep) || now < nap_at)
+        {
+            // From the actual start, never from the scheduled time. No catch-up after idle.
+            let minutes = match p.frequency {
+                1 => 20,
+                3 => 10,
+                _ => 12,
+            };
+            self.walk_at = Some(now + minutes * 60_000 + 1 + self.random() % 60_000);
+            let x = if self.random() % 2 == 0 { 1. } else { -1. };
+            self.heading = vec2(x, (self.random() % 5) as f32 * 0.2 - 0.4);
             self.current = Some(Walk);
             self.since = now;
             return Walk.pose(0);
@@ -315,7 +353,7 @@ impl Motion {
             self.since = now;
             return Stretch.pose(0);
         }
-        let mut next = (self.block + 1) * BLOCK;
+        let mut next = now + BLOCK;
         if !quiet && !busy && p.enabled(Sleep) {
             if now >= nap_at {
                 self.start(Sleep, now);
@@ -325,6 +363,7 @@ impl Motion {
         }
         if !quiet && !busy {
             if let Some(at) = self.walk_at
+                && !p.locked
                 && p.enabled(Walk)
             {
                 next = next.min(at);

@@ -52,7 +52,7 @@ O trabalho de [Weger e colegas sobre escuta em conversas iniciais](https://www.t
 
 Por exemplo, ao ouvir que um projeto foi recusado depois de meses de dedicação, a Sara poderia dizer “Poxa, foram meses colocando energia nisso. Qual parte da resposta ficou na sua cabeça?”. A frase é ilustrativa. Quem gera o texto é o modelo configurado, que pode seguir as instruções de formas diferentes.
 
-O [grafo do Obsidian](https://obsidian.md/help/plugins/graph) inspirou o mapa local. O centro representa você. As três situações em azul mostram o estilo de apoio atual ao clicar. Os pontos verdes representam os assuntos guardados, em páginas de oito pontos. Clique em um e escolha outro para conectar ou desconectar. O tamanho de um ponto verde cresce com o número de ligações entre assuntos. Remover um assunto desfaz suas ligações e preserva as demais. Use os botões de zoom, arraste o fundo ou clique em Centralizar. Salve para conservar os vínculos.
+O [grafo do Obsidian](https://obsidian.md/help/plugins/graph) inspirou o mapa local. O centro representa você. As três situações em azul mostram o estilo de apoio atual ao clicar. Os pontos verdes representam os assuntos guardados, em um espaço 3D. Selecione um, clique em **Ligar ou desligar** e escolha outro para conectar ou desconectar. O tamanho de um ponto verde cresce com o número de ligações entre assuntos. Remover um assunto desfaz suas ligações e preserva as demais. Use os botões de zoom, arraste o fundo ou clique em Centralizar. Salve para conservar os vínculos.
 
 ![Mapa com três assuntos de exemplo e uma ligação entre Fotografia e Exposição](memoria-1.4.png)
 
@@ -77,7 +77,7 @@ Na versão 1.4.0, 91 testes passaram e 23 ficaram desativados na execução padr
 
 Em Configurações → Memória, ative **Aprender com meu feedback** e **Criar memórias e conexões automaticamente**. Salve. A Sara passa a procurar declarações pessoais nas novas mensagens de chat, incluindo falas já transcritas. As conversas antigas não são varridas. Desligar a captura mantém o que já foi guardado. Para pular uma mensagem, inclua “não guarde”. Isso não impede o envio normal da mensagem ao provedor do chat nem remove seu histórico.
 
-Por exemplo, diga “Eu gosto de música” e, em outra mensagem, “Estou aprendendo violão”. A Sara guarda os dois assuntos e cria uma ligação. Ela procura padrões em português, palavras em comum e alguns grupos de termos relacionados. Cada assunto novo ganha até três ligações sugeridas, sem limite fixo de assuntos. A busca e as páginas permitem ver as demais memórias. Ao selecionar um ponto, é possível desfazer ligações, inclusive com pontos de outras páginas.
+Por exemplo, diga “Eu gosto de música” e, em outra mensagem, “Estou aprendendo violão”. A Sara guarda os dois assuntos e cria uma ligação. Ela procura padrões em português, palavras em comum e alguns grupos de termos relacionados. Cada assunto novo ganha até três ligações sugeridas, sem limite fixo de assuntos. Use a busca para filtrar memórias e dois cliques para isolar uma vizinhança. O layout 3D é calculado localmente com atração entre pontos ligados e repulsão entre os demais.
 
 O reconhecimento é aproximado. Pode perder frases ou guardar algo indesejado. Mensagens longas, anexos, perguntas e vários sinais de dados privados são filtrados, mas esses filtros não garantem sigilo. Revise ou remova as entradas em Memória. O envio de assuntos ao modelo depende da opção separada de uso nas conversas.
 

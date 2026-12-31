@@ -26,7 +26,19 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
-## Sara 1.7.0 para Windows 10 e 11 x64
+## Sara 1.9.0 — Memórias em 3D
+
+A Sara começa no máximo três passeios espontâneos em qualquer período de 30 minutos. O horário do próximo passeio é salvo no perfil. Arrastar a raposa ou mover uma janela onde ela está apoiada continua disponível.
+
+Em **Configurações → Memória**, habilite o perfil e escolha **Ampliar**. Arraste para girar o grafo, use a roda para aproximar e Shift + arraste para mover. Passe o cursor sobre um ponto para destacar seus vizinhos. Dois cliques isolam as ligações próximas. Para alterar uma ligação, selecione um assunto, clique em **Ligar ou desligar** e escolha outro assunto. Volte à memória e salve as configurações.
+
+## Sara 1.8.0 — Conversa e movimento
+
+- Dê dois cliques na raposa ou clique no balão de resposta para abrir o chat compacto. Arraste pelo nome **Sara** para mover a janela. **Ampliar** abre a tela completa, e **Compacto** permite voltar sem perder o rascunho. A engrenagem abre as configurações. Use **Esc** para voltar à raposa.
+- Em **Configurações → Raposa**, marque **Fixar a Sara no lugar** para impedir passeios automáticos. Ainda é possível reposicioná-la arrastando. Com a opção desmarcada, **Frequência** controla os intervalos entre passeios.
+- Com **Passear sobre janelas** ativado, solte as patas perto da borda superior de uma janela aberta, com espaço acima dela. A raposa acompanha a janela e vira nas pontas. Arraste para fora para soltar. Janelas maximizadas e minimizadas não servem de apoio.
+
+## Memória na versão 1.7.0
 
 A Sara reconhece mais formas de retomar um assunto em outro chat. Por exemplo, se você contou que toca violão, uma pergunta sobre acordes pode recuperar essa lembrança. O contexto também ajuda a distinguir a bateria de um celular de um instrumento musical.
 
@@ -53,7 +65,7 @@ A busca ocorre no computador. Quando o uso de memórias está ativo, a Sara pode
 A **memória automática** identifica interesses, projetos e hábitos em novas mensagens de texto e falas transcritas. Por exemplo, se você contar que gosta de música e depois disser que está aprendendo violão, a Sara pode ligar os dois assuntos no mapa.
 
 - O perfil aceita mais de seis assuntos, sem limite fixo de quantidade.
-- O mapa tem busca e páginas de oito assuntos. Você pode revisar, desconectar ou apagar memórias.
+- O grafo reúne todos os assuntos e permite pesquisar por nome. Você pode revisar, desconectar ou apagar memórias.
 - A análise usa regras locais em português e pode errar. A Sara não examina o histórico antigo nem envia o mapa automaticamente ao provedor.
 
 Em **Configurações → Memória**, ative **Aprender com meu feedback** e **Criar memórias e conexões automaticamente**. Salve as configurações. Para deixar uma mensagem fora da memória automática, inclua “não guarde”. Isso não altera o histórico nem o envio normal da mensagem ao provedor.
@@ -62,7 +74,7 @@ Em **Configurações → Memória**, ative **Aprender com meu feedback** e **Cri
 
 - **Persona** traz uma voz padrão para a Sara, com escuta mais atenta em desabafos e respostas diretas em tarefas. Instruções personalizadas são preservadas. Para adotar a nova voz, escolha **Restaurar persona da Sara** e salve.
 - **Memória** fica logo abaixo de Persona. Agora reúne o aprendizado por feedback, as preferências, o apelido, a frase de carinho e os assuntos salvos.
-- **Mapa de memórias** permite explorar preferências e ligar assuntos entre si. Ative **Aprender com meu feedback**, guarde dois assuntos e clique em um ponto verde para criar uma ligação. Use os botões de zoom e arraste para navegar. Salve as configurações.
+- **Mapa de memórias** permite explorar preferências e ligar assuntos entre si. Ative **Aprender com meu feedback**, guarde dois assuntos e use **Ligar ou desligar** entre dois pontos verdes. Use os botões de zoom e arraste para navegar. Salve as configurações.
 
 As ligações ficam no computador. Para retomar manualmente um assunto, abra **Conversa → Retomar**, revise o rascunho e envie. O estilo da resposta e uma prioridade escolhida para decisões podem ser enviados ao modelo.
 
@@ -137,7 +149,7 @@ Em **Minhas tarefas → Lembrete**, escolha **Uma vez**, **Todo dia** ou **Toda 
 
 ### Com a Sara fechada
 
-A Sara usa o Agendador de Tarefas do Windows para registrar o próximo horário, sem serviço residente. A tarefa Sara-Lembretes guarda o caminho do programa e o argumento de inicialização. O texto fica no perfil local. Quando a Sara está fechada, a raposa aparece para mostrar o aviso. Clique no balão para dispensá-lo. Se você não interagir, a janela temporária fecha depois de cerca de 90 segundos e o aviso continua pendente. Dois cliques na raposa abrem o aplicativo completo.
+A Sara usa o Agendador de Tarefas do Windows para registrar o próximo horário, sem serviço residente. A tarefa Sara-Lembretes guarda o caminho do programa e o argumento de inicialização. O texto fica no perfil local. Quando a Sara está fechada, a raposa aparece para mostrar o aviso. Clique no balão para dispensá-lo. Se você não interagir, a janela temporária fecha depois de cerca de 90 segundos e o aviso continua pendente. Dois cliques na raposa abrem o chat compacto.
 
 O computador deve estar ligado e a sessão do Windows iniciada. Suspensão, bloqueio da sessão e políticas do Agendador podem atrasar a entrega. Abra a Sara para conferir avisos pendentes. Se o Windows bloquear o agendamento, mantenha a Sara aberta. A desinstalação remove o agendamento e mantém os dados da agenda.
 

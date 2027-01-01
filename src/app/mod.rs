@@ -59,6 +59,7 @@ pub(crate) struct Pet {
     pub(crate) wardrobe: bool,
     pub(crate) playroom: Option<ui::play::Room>,
     pub(crate) perched: bool,
+    pub(crate) dragged_pet: bool,
     wake_on_drop: bool,
     pending_click: Option<(Instant, Option<Act>)>,
     mic: Option<audio::Mic>,
@@ -124,6 +125,7 @@ impl Pet {
             wardrobe: false,
             playroom: None,
             perched: false,
+            dragged_pet: false,
             wake_on_drop: false,
             pending_click: None,
             mic: None,
@@ -159,6 +161,13 @@ impl Pet {
                 since.elapsed() >= Duration::from_secs(90)
                     || agenda::next(&self.data.tasks).is_none_or(|(_, d)| d > agenda::now())
             })
+    }
+    pub(crate) fn grab_pet(&mut self) {
+        self.dragged_pet = true;
+        self.wake_on_drop = self.perched || self.fox.sleeping();
+        self.fox.reset();
+        self.perched = false;
+        self.pending_click = None;
     }
     pub(crate) fn dropped(&mut self) {
         if !self.perched && self.wake_on_drop {

@@ -1,4 +1,5 @@
 mod branch;
+mod drag;
 mod surface;
 mod toys;
 mod travel;
@@ -17,6 +18,7 @@ use winit::{
 };
 
 struct Desktop {
+    grab: Option<drag::Grab>,
     branch: branch::Branch,
     travel: travel::Travel,
     ctx: Context,
@@ -68,16 +70,6 @@ impl Desktop {
         if let Some(view) = out.viewport_output.remove(&ViewportId::ROOT) {
             self.next = Instant::now().checked_add(view.repaint_delay);
             let changed = !view.commands.is_empty();
-            if view
-                .commands
-                .iter()
-                .any(|c| matches!(c, egui::ViewportCommand::StartDrag))
-            {
-                if self.app.is_pet() {
-                    self.branch.drag = true;
-                    self.travel.start_drag(&self.app);
-                }
-            }
             egui_winit::process_viewport_commands(
                 &self.ctx,
                 &mut info,
@@ -144,6 +136,8 @@ impl ApplicationHandler<()> for Desktop {
             self.branch.toys.event(id, &event, &mut self.app, w);
             return;
         }
+        self.pet_pointer(&event);
+        let w = self.window.as_ref().unwrap();
         match event {
             WindowEvent::CloseRequested => {
                 if let Err(e) = self.app.save_session() {
@@ -180,7 +174,13 @@ impl ApplicationHandler<()> for Desktop {
             }
         }
         let mut next = self.next;
-        if let Some(w) = &self.window {
+        if self.grab.is_some() {
+            self.poll_pet_drag();
+        }
+        if self.grab.is_some() {
+            let poll = Instant::now() + std::time::Duration::from_millis(12);
+            next = Some(next.map_or(poll, |t| t.min(poll)));
+        } else if let Some(w) = &self.window {
             if let Err(err) = self.branch.sync(events, w, &mut self.app) {
                 eprintln!("Galho: {err}");
             }
@@ -258,6 +258,7 @@ pub fn run(data: Data) -> Result<()> {
         Some(2048),
     );
     let mut desktop = Desktop {
+        grab: None,
         branch: Default::default(),
         travel: Default::default(),
         app: Pet::new(&ctx, data),

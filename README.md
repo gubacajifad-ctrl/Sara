@@ -26,6 +26,10 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
+## Sara 1.18.0 — Arraste da Fox na área de trabalho
+
+Segure o botão esquerdo sobre a Fox e mova o mouse. Solte para deixá-la no lugar escolhido. O arraste funciona no modo normal, sem abrir o chat ou a Toca. Um clique continua acionando a voz e dois cliques abrem o chat.
+
 ## Sara 1.17.0 — Toca livre
 
 ![Exemplo de Toca decorada com os botões Fixar e Editar](docs/toca-1.17.png)

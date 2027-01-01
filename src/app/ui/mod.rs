@@ -189,6 +189,7 @@ impl Pet {
                     )
                     .on_hover_cursor(CursorIcon::PointingHand);
                 if r.clicked()
+                    && !self.dragged_pet
                     && ctx.input(|i| i.modifiers.shift)
                     && self.alert.is_none()
                     && self.data.animation.enabled(Act::Jump)
@@ -202,13 +203,7 @@ impl Pet {
                     ctx.request_repaint();
                     return;
                 }
-                if r.drag_started_by(PointerButton::Primary) {
-                    self.wake_on_drop = self.perched || self.fox.sleeping();
-                    self.fox.reset();
-                    self.perched = false;
-                    self.pending_click = None;
-                    ctx.send_viewport_cmd(ViewportCommand::StartDrag)
-                } else if r.clicked() || r.secondary_clicked() {
+                if (r.clicked() && !self.dragged_pet) || r.secondary_clicked() {
                     let right = r.secondary_clicked();
                     let now = Instant::now();
                     if self
@@ -241,7 +236,9 @@ impl Pet {
                         self.pending_click = Some((now + Duration::from_millis(360), act));
                     }
                 }
-                if let Some((at, act)) = self.pending_click {
+                if let Some((at, act)) = self.pending_click
+                    && !r.is_pointer_button_down_on()
+                {
                     if Instant::now() >= at {
                         self.pending_click = None;
                         match act {

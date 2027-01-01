@@ -26,6 +26,21 @@
 2. Dê dois cliques na raposa. Em **Configurações → Provedores**, configure um serviço de chat com sua chave ou um servidor Ollama com um modelo instalado. Selecione o modelo e salve.
 3. Pressione **Esc** para voltar à raposa. Clique com o botão esquerdo para gravar e aguarde a pausa ou clique novamente para enviar.
 
+## Sara 1.17.0 — Toca livre
+
+![Exemplo de Toca decorada com os botões Fixar e Editar](docs/toca-1.17.png)
+
+Abra o chat, clique em **Ampliar** e escolha o ícone da pata ou **Menu → Toca**. O quarto começa sem móveis. O inventário fica abaixo do cenário.
+
+Escolha **Editar** para colocar, mover ou guardar objetos. Clique em **Fixar** para protegê-los. Ao sair da Toca ou quando a janela perde o foco, a Sara encerra a edição automaticamente. Os objetos continuam interativos e a Fox continua livre.
+
+- Arraste a Fox e os móveis para qualquer ponto do piso. O quadro e o relógio também podem ficar na parede. Para colocar uma peça, arraste da bandeja ou clique no item e depois no destino.
+- Cada item tem uma unidade. Um ponto verde indica que a peça já está na toca. Para guardar, arraste de volta à bandeja ou clique na peça com o botão direito. As setas dão acesso aos 16 itens.
+- Clique na cama para dormir ou descansar. Clique no piano para tocar com o mouse ou as teclas **A S D F G H J K**. O fliperama tem Pares, Reflexo, Estrelas e Apague a luz. Use **Sair** para voltar ao quarto.
+- **Opções** no canto superior esquerdo reúne paleta, luzes, bandeirinhas, escolhas espontâneas, aprendizado, hábitos e diário. As posições dos móveis e os recordes ficam salvos localmente.
+
+O primeiro acesso após a versão 1.15 deixa o antigo mobiliário na bandeja. A simulação considera energia, humor, curiosidade, horário e preferências. Ela não solicita decisões à IA nem roda com a Sara fechada. Com perfil e recuperação de memória ativos, o estado da Toca pode entrar no contexto de conversas pertinentes.
+
 ## Sara 1.14.0 — Rapper, Mago de RPG e Robô Retrô
 
 ![Fox com os conjuntos Rapper, Mago de RPG e Robô Retrô](docs/conjuntos-1.14.png)

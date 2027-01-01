@@ -74,6 +74,8 @@ impl Chat {
 #[derive(Serialize, Deserialize)]
 pub struct Data {
     #[serde(default)]
+    pub den: super::life::Den,
+    #[serde(default)]
     pub profile: super::dialogue::Profile,
     #[serde(default)]
     pub animation: super::ui::motion::Preferences,
@@ -105,6 +107,7 @@ impl Default for Data {
     fn default() -> Self {
         Self {
             profile: Default::default(),
+            den:Default::default(),
             animation: Default::default(),
             daily: Default::default(),
             voice: Voice::default(),

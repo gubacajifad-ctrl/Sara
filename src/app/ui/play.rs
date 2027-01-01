@@ -470,8 +470,16 @@ impl Pet {
                     ui.label(RichText::new(tip).size(13.));
                 });
         }
+        let played = (close || back) && room.game.as_ref().is_some_and(|g| g.hits + g.player > 0);
         if back {
             room.game = None;
+        }
+        if played {
+            let den = &mut self.data.den;
+            den.mood = (den.mood + 6).min(100);
+            den.energy = (den.energy - 5).max(0);
+            den.note("Brincou na área de trabalho".into());
+            self.save();
         }
         if jump {
             self.jump();

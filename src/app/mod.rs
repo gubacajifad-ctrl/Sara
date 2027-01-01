@@ -7,6 +7,7 @@ mod daily;
 #[cfg(test)]
 mod daily_tests;
 mod dialogue;
+mod life;
 mod recall;
 mod search;
 pub(crate) mod wake;
@@ -31,6 +32,7 @@ enum Page {
     Chat,
     History,
     Tasks,
+    Den,
     Daily,
     Settings,
 }
@@ -43,6 +45,7 @@ enum Event {
 }
 pub(crate) struct Pet {
     data: Data,
+    den_ui: ui::den::State,
     page: Page,
     full: bool,
     compact_chat: bool,
@@ -86,6 +89,8 @@ pub(crate) struct Pet {
 }
 impl Pet {
     pub(crate) fn new(ctx: &Context, mut data: Data) -> Self {
+        data.den.validate();
+        data.den.recover(chrono::Local::now().timestamp());
         if data.chats.is_empty() {
             data.chats.push(Chat::default());
         }
@@ -105,6 +110,7 @@ impl Pet {
         fox.restore_walk(data.animation.next_walk_ms);
         Self {
             data,
+            den_ui: Default::default(),
             page: Page::Chat,
             full: false,
             compact_chat: false,
@@ -245,6 +251,7 @@ impl Pet {
         ctx.request_repaint();
     }
     fn expand(&mut self, ctx: &Context, full: bool) {
+        self.den_ui.lock();
         self.popup = None;
         self.full = full;
         self.compact_chat = full;
@@ -696,6 +703,13 @@ impl Pet {
             root.disable();
             self.mini(root);
             return;
+        }
+        if ctx.input(|i| {
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::WindowFocused(false)))
+        }) {
+            self.den_ui.lock();
         }
         self.fox.dress(ctx, self.data.animation.look);
         self.events(ctx);

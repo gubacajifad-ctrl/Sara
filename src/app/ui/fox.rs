@@ -200,6 +200,9 @@ impl Fox {
         ui.ctx()
             .request_repaint_after(Duration::from_millis(pose.delay.max(30)));
     }
+    pub fn idle(&self) -> bool {
+        self.motion.current.is_none()
+    }
     pub fn sleeping(&self) -> bool {
         self.motion.current == Some(Act::Sleep)
     }

@@ -295,6 +295,20 @@ impl Data {
             .strip_prefix("sara, ")
             .or_else(|| query.strip_prefix("sara "))
             .unwrap_or(&query);
+        if self.profile.enabled
+            && self.profile.recall
+            && [
+                "toca",
+                "seu brinquedo",
+                "seu presente",
+                "seus hábitos",
+                "seu objeto favorito",
+            ]
+            .iter()
+            .any(|term| query.contains(term))
+        {
+            prompt.push_str(&self.den.context());
+        }
         let s = &mut chat.dialogue;
         let has = |options: &[&str]| options.iter().any(|p| query.starts_with(p));
         let personal = query.strip_prefix("eu ").unwrap_or(query);

@@ -2,6 +2,7 @@ use super::*;
 use egui::Frame;
 mod bubble;
 pub(super) mod dashboard;
+pub(super) mod den;
 mod icons;
 mod memory;
 pub(crate) mod motion;
@@ -269,10 +270,14 @@ impl Pet {
                 let busy = self.mic.is_some()
                     || self.alert.is_some()
                     || self.data.chats[self.data.current].working.is_some();
-                let quiet = self.data.daily.companion
+                let quiet = self.quiet_life()
                     || !self.status().is_empty()
                     || r.hovered()
                     || r.is_pointer_button_down_on();
+                self.desktop_life(
+                    ctx,
+                    busy || quiet || self.perched || self.pending_click.is_some(),
+                );
                 if self.perched && !busy {
                     self.fox.nap(ui, c, &self.data.animation);
                 } else if let Some(deadline) =
@@ -320,6 +325,9 @@ impl Pet {
         }
         if line(ui, Icon::Tasks, "Minhas tarefas", self.page == Page::Tasks) {
             self.page = Page::Tasks
+        }
+        if line(ui, Icon::Paw, "Toca", self.page == Page::Den) {
+            self.page = Page::Den;
         }
         if line(ui, Icon::Calendar, "Dia a dia", self.page == Page::Daily) {
             self.page = Page::Daily;
@@ -558,6 +566,12 @@ impl Pet {
             });
     }
     pub fn desktop(&mut self, root: &mut Ui) {
+        self.desktop_contents(root);
+        if self.page != Page::Den || self.compact_chat {
+            self.den_ui.lock();
+        }
+    }
+    fn desktop_contents(&mut self, root: &mut Ui) {
         let ctx = &root.ctx().clone();
         if self.page == Page::Settings {
             self.settings(root);
@@ -601,13 +615,16 @@ impl Pet {
                     if tool(ui, Icon::Tasks, "Tarefas e lembretes") {
                         self.page = Page::Tasks;
                     }
+                    if tool(ui, Icon::Paw, "Toca da Sara") {
+                        self.page = Page::Den;
+                    }
                     if tool(ui, Icon::Calendar, "Dia a dia • Foco, notas e hábitos") {
                         self.page = Page::Daily;
                     }
                     let show_avatar = self.page != Page::Chat
                         || !self.data.chats[self.data.current].messages.is_empty();
                     let width =
-                        (ui.available_width() - if show_avatar { 224. } else { 185. }).max(90.);
+                        (ui.available_width() - if show_avatar { 257. } else { 218. }).max(90.);
                     ui.allocate_ui_with_layout(
                         vec2(width, 30.),
                         Layout::top_down(Align::Min),
@@ -641,7 +658,9 @@ impl Pet {
                                 .clamp(720., 960.)
                                 .min(available.width())
                         } else {
-                            available.width().min(900.)
+                            available
+                                .width()
+                                .min(if self.page == Page::Den { 1380. } else { 900. })
                         },
                         available.height(),
                     ),
@@ -664,6 +683,7 @@ impl Pet {
                             ScrollArea::vertical().show(ui, |ui| self.history(ui, false));
                         }
                         Page::Tasks => self.tasks(ui),
+                        Page::Den => self.den_panel(ui),
                         Page::Daily => self.daily_panel(ui, ctx),
                     },
                 );
@@ -1322,6 +1342,7 @@ mod tests {
         for (y, page) in [
             (116., Page::History),
             (154., Page::Tasks),
+            (192., Page::Den),
             (678., Page::Settings),
         ] {
             click(&ctx, &mut app, pos2(102., y));

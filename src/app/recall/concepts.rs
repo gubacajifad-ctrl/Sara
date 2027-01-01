@@ -19,7 +19,7 @@ pub(super) fn concept(w: &str) -> Option<&'static str> {
 }
 fn direct(w: &str) -> Option<&'static str> {
     Some(match w {
-        "violao" | "violoes" | "guitarra" | "guitarrista" | "piano" | "pianista" | "musica"
+        "banda" | "ensaio" | "violao" | "violoes" | "guitarra" | "guitarrista" | "piano" | "pianista" | "musica"
         | "musicas" | "musico" | "musical" | "musicais" | "cantar" | "bateria" | "teclado"
         | "instrumento" | "instrumentos" | "acordes" | "acorde" | "partitura" | "melodia"
         | "ukulele" | "violino" | "flauta" | "saxofone" | "solfejo" | "riff" | "cifras" => {

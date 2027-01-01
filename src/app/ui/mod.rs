@@ -271,6 +271,11 @@ impl Pet {
                     || !self.status().is_empty()
                     || r.hovered()
                     || r.is_pointer_button_down_on();
+                let blocked = busy || quiet || self.perched || self.pending_click.is_some();
+                if self.respond(ui, c, blocked) {
+                    self.bubble(ui, c);
+                    return;
+                }
                 self.desktop_life(
                     ctx,
                     busy || quiet || self.perched || self.pending_click.is_some(),

@@ -188,9 +188,10 @@ impl Provider {
             stream: bool,
         }
         let mut list = Vec::with_capacity(messages.len().min(32) + 1);
+        let current=super::super::calendar::system_prompt(prompt);
         list.push(Entry {
             role: "system",
-            content: prompt,
+            content: &current,
         });
         for m in messages.iter().skip(messages.len().saturating_sub(32)) {
             if !m.mine && m.text.starts_with(super::super::search::HEADER) {

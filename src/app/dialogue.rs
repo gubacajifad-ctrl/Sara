@@ -96,6 +96,8 @@ pub struct Profile {
     pub priority: usize,
     pub ritual: String,
     pub topics: Vec<String>,
+    pub timeline: Vec<super::recall::Period>,
+    pub reflection: bool,
     pub automatic: bool,
     pub recall: bool,
     pub links: Vec<(usize, usize)>,
@@ -163,6 +165,9 @@ impl Profile {
     }
     pub fn remove_topic(&mut self, i: usize) {
         self.topics.remove(i);
+        if i < self.timeline.len() {
+            self.timeline.remove(i);
+        }
         self.links.retain_mut(|(a, b)| {
             if *a == i || *b == i {
                 return false;
@@ -184,9 +189,15 @@ impl Profile {
         if topic.is_empty() || topic.chars().count() > 120 || topic.chars().any(char::is_control) {
             return "Escreva um assunto em uma linha de até 120 caracteres.";
         }
-        if self.topics.iter().any(|t| t.eq_ignore_ascii_case(topic)) {
+        if self
+            .topics
+            .iter()
+            .enumerate()
+            .any(|(i, t)| !self.expired(i) && t.eq_ignore_ascii_case(topic))
+        {
             return "Esse assunto já está guardado.";
         }
+        self.record_period(topic);
         self.topics.push(topic.into());
         "Assunto guardado neste computador. Use Conversa › Retomar para revisar antes de enviar."
     }

@@ -413,6 +413,13 @@ impl Pet {
 
     fn fox_settings(&mut self, ui: &mut Ui) {
         let p = &mut self.data.animation;
+        switch(ui,&mut p.typing,"Digitar junto comigo");
+        description(ui,"Acompanha o ritmo do teclado na área de trabalho. Nenhuma tecla é guardada.");
+        switch(ui,&mut p.dance,"Dançar com o som do PC");
+        description(ui,"Analisa batidas na saída padrão enquanto a Fox está na tela. Não grava áudio nem usa o microfone.");
+        if p.dance && self.rhythm.failed(){ui.label("Saída indisponível. Confira o dispositivo de som.");}
+        switch(ui,&mut p.away,"Descansar quando eu sair");
+        description(ui,"Após 3 minutos sem atividade, a Fox descansa e se espreguiça na volta. Pausa durante o foco.");
         switch(ui, &mut p.locked, "Fixar a Sara no lugar");
         description(
             ui,
@@ -485,6 +492,8 @@ impl Pet {
             if profile.enabled{
                 switch(ui,&mut profile.automatic,"Criar memórias e conexões automaticamente");
                 description(ui,"A partir de agora, a Sara pode guardar interesses, projetos e rotinas que você mencionar por voz ou texto. O processamento é local e pode errar. Para pular uma mensagem, diga “não guarde”.");
+                switch(ui,&mut profile.reflection,"Refletir sobre pedidos repetidos");
+                description(ui,"Ao conversar, compara apenas pedidos curtos de estilo nos chats locais. Requer adaptação de estilo e uso de memórias ativos. Nenhum histórico adicional é enviado.");
                 switch(ui,&mut profile.recall,"Usar memórias nas conversas");
                 description(ui,"Em qualquer chat, até três assuntos relevantes podem ser enviados ao provedor de conversa selecionado. A busca é local. Diga “sem memória” para pular uma mensagem. Desligar esta opção mantém os assuntos salvos.");
                 memory::graph(ui,profile,&mut self.graph_open);
@@ -522,6 +531,10 @@ impl Pet {
                 for &(i,topic) in &rows[range]{
                     ui.push_id(i,|ui|{ui.horizontal_wrapped(|ui|{
                         if ui.small_button("Remover").clicked(){remove=Some(i);}
+                        if let Some(period)=profile.timeline.get(i){
+                            if let Some(end)=period.until{ui.weak(format!("Até {}",end.format("%d/%m/%y")));}
+                            else if let Some(start)=period.since{ui.weak(format!("Desde {}",start.format("%d/%m/%y")));}
+                        }
                         ui.add(Label::new(topic).truncate()).on_hover_text(topic);
                     });});
                 }

@@ -1,6 +1,7 @@
 mod actions;
 mod agenda;
 mod audio;
+mod calendar;
 mod commands;
 mod context;
 mod daily;
@@ -9,6 +10,8 @@ mod daily_tests;
 mod dialogue;
 mod life;
 mod recall;
+mod reflection;
+mod rhythm;
 mod search;
 pub(crate) mod wake;
 #[cfg(feature = "bench-voice")]
@@ -46,6 +49,7 @@ enum Event {
 pub(crate) struct Pet {
     data: Data,
     den_ui: ui::den::State,
+    rhythm: rhythm::Rhythm,
     page: Page,
     full: bool,
     compact_chat: bool,
@@ -112,6 +116,7 @@ impl Pet {
         Self {
             data,
             den_ui: Default::default(),
+            rhythm: Default::default(),
             page: Page::Chat,
             full: false,
             compact_chat: false,
@@ -343,6 +348,14 @@ impl Pet {
         let session = &mut self.data.chats[id].dialogue;
         session.feedback = None;
         session.pending = None;
+        if let Some(reply) = calendar::reply(&text, agenda::now()) {
+            self.add(id, true, text);
+            if !self.full {
+                self.notify(&reply);
+            }
+            self.add(id, false, reply);
+            return;
+        }
         match actions::run(&self.data, &text) {
             Ok(None) => {}
             action => {
@@ -429,8 +442,8 @@ impl Pet {
             return;
         }
         let message = &self.data.chats[id].messages.last().unwrap().text;
-        let memories = self.data.profile.relevant(message);
         let learned = self.data.profile.learn(message);
+        let memories = self.data.profile.relevant(message);
         if self.data.adapt && message.len() <= 256 {
             let signal = message.clone();
             self.data.adapt_to(&signal);
@@ -719,6 +732,9 @@ impl Pet {
                 .any(|e| matches!(e, egui::Event::WindowFocused(false)))
         }) {
             self.den_ui.lock();
+        }
+        if !self.is_pet() || self.playroom.is_some() {
+            self.rhythm.stop();
         }
         self.fox.dress(ctx, self.data.animation.look);
         self.events(ctx);

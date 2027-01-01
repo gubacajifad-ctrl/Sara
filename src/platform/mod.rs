@@ -30,6 +30,7 @@ struct Desktop {
     next: Option<Instant>,
     cursor_check: Instant,
     cursor_idle: u8,
+    typing: bool,
     last_cursor: Option<(i32, i32)>,
     error: Option<anyhow::Error>,
 }
@@ -160,7 +161,36 @@ impl ApplicationHandler<()> for Desktop {
             }
         }
     }
+    fn device_event(
+        &mut self,
+        _: &ActiveEventLoop,
+        _: winit::event::DeviceId,
+        event: winit::event::DeviceEvent,
+    ) {
+        if self.typing
+            && matches!(
+                event,
+                winit::event::DeviceEvent::Key(winit::event::RawKeyEvent {
+                    state: winit::event::ElementState::Pressed,
+                    ..
+                })
+            )
+            && self.app.tap()
+        {
+            self.ctx.request_repaint();
+        }
+    }
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        let typing = self.app.typing();
+        if typing != self.typing {
+            use winit::event_loop::DeviceEvents;
+            events.listen_device_events(if typing {
+                DeviceEvents::Always
+            } else {
+                DeviceEvents::WhenFocused
+            });
+            self.typing = typing;
+        }
         if self.app.finished() {
             events.exit();
             return;
@@ -270,6 +300,7 @@ pub fn run(data: Data) -> Result<()> {
         next: None,
         cursor_check: Instant::now(),
         cursor_idle: 0,
+        typing: false,
         last_cursor: None,
         error: None,
     };

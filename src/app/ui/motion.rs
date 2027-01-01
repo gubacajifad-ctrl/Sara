@@ -34,6 +34,9 @@ pub const GROUPS: &[(&str, &[(Act, &str)])] = &[
 #[serde(default)]
 pub struct Preferences {
     pub frequency: usize,
+    pub dance: bool,
+    pub typing: bool,
+    pub away: bool,
     pub locked: bool,
     pub next_walk_ms: i64,
     pub edges: bool,
@@ -47,6 +50,9 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             frequency: 2,
+            dance: false,
+            typing: false,
+            away: false,
             locked: false,
             next_walk_ms: 0,
             edges: true,
